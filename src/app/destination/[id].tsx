@@ -1,0 +1,203 @@
+import { Image } from 'expo-image';
+import { router, useLocalSearchParams } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { SymbolView } from 'expo-symbols';
+import { useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import {
+  SuroyColors as colors,
+  SuroyLayout as layout,
+  SuroyPrimaryButton,
+  SuroyType as typography,
+} from '@/constants/theme';
+import { destinations, type Destination } from '@/data/destinations';
+
+const tabs = ['Description', 'Information', 'Transportation'] as const;
+const unavailable = 'Not available';
+
+export default function DestinationDetailsScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const destination = destinations.find((place) => place.id === id);
+
+  if (!destination) {
+    return (
+      <SafeAreaView style={styles.screen}>
+        <View style={styles.missing}>
+          <Text accessibilityRole="header" style={typography.sectionTitle}>Destination unavailable</Text>
+          <Pressable accessibilityRole="button" onPress={goBack} style={SuroyPrimaryButton.container}>
+            <Text style={SuroyPrimaryButton.label}>Go back</Text>
+          </Pressable>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  return <DestinationDetails key={destination.id} destination={destination} />;
+}
+
+function goBack() {
+  if (router.canGoBack()) {
+    router.back();
+  } else {
+    router.replace('/');
+  }
+}
+
+function DestinationDetails({ destination }: { destination: Destination }) {
+  const [viewportHeight, setViewportHeight] = useState(800);
+  const { bottom } = useSafeAreaInsets();
+  const heroHeight = Math.min(460, Math.max(200, viewportHeight * 0.4));
+
+  return (
+    <View style={styles.screen} onLayout={({ nativeEvent }) => setViewportHeight(nativeEvent.layout.height)}>
+      <StatusBar style="dark" />
+      <ScrollView contentInsetAdjustmentBehavior="never">
+        <DestinationHero image={destination.image} height={heroHeight} />
+        <SafeAreaView edges={['left', 'right']} style={styles.screen}>
+          <View style={[styles.content, { paddingBottom: bottom + 28 }]}>
+            <View style={styles.heading}>
+              <Text accessibilityRole="header" style={styles.title}>{destination.name}</Text>
+              <Text style={styles.metadata}>{destination.category} | {destination.location}</Text>
+            </View>
+            <DestinationInfoTabs destination={destination} />
+            <DestinationActionButtons />
+          </View>
+        </SafeAreaView>
+      </ScrollView>
+    </View>
+  );
+}
+
+function DestinationHero({ image, height }: { image: Destination['image']; height: number }) {
+  const [favorite, setFavorite] = useState(false);
+
+  return (
+    <View style={[styles.hero, { height }]}>
+      <Image source={image} contentFit="cover" style={StyleSheet.absoluteFill} />
+      <Image source={require('@/assets/images/destination-fade.svg')} contentFit="fill" style={styles.fade} />
+      <SafeAreaView edges={['top', 'left', 'right']} style={styles.heroSafeArea}>
+        <View style={styles.heroActions}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Go back" onPress={goBack} style={styles.iconButton}>
+            <SymbolView name={{ ios: 'arrow.left', android: 'arrow_back', web: 'arrow_back' }}
+              size={25} tintColor={colors.orange} accessible={false} />
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={favorite ? 'Remove favorite' : 'Add favorite'}
+            accessibilityState={{ selected: favorite }}
+            onPress={() => setFavorite((value) => !value)}
+            style={[styles.iconButton, styles.favorite, favorite && styles.favoriteSelected]}>
+            <SymbolView
+              name={{ ios: favorite ? 'heart.fill' : 'heart', android: 'favorite', web: 'favorite' }}
+              size={22} tintColor={favorite ? colors.card : colors.orange} accessible={false}
+            />
+          </Pressable>
+        </View>
+      </SafeAreaView>
+    </View>
+  );
+}
+
+function DestinationInfoTabs({ destination }: { destination: Destination }) {
+  const [activeTab, setActiveTab] = useState<(typeof tabs)[number]>('Description');
+  const information = [
+    ['Entrance fee', unavailable],
+    ['Opening hours', unavailable],
+    ['Activities', destination.activity ?? unavailable],
+    ['Facilities', unavailable],
+    ['Contact information', unavailable],
+  ];
+  const transportation = [
+    ['Available transportation', unavailable],
+    ['Estimated fare', unavailable],
+    ['Estimated travel time', unavailable],
+    ['Boarding location', unavailable],
+  ];
+
+  return (
+    <View>
+      <View accessibilityRole="tablist" style={styles.tabs}>
+        {tabs.map((tab) => (
+          <Pressable
+            key={tab}
+            accessibilityRole="tab"
+            aria-selected={tab === activeTab}
+            onPress={() => setActiveTab(tab)}
+            style={styles.tab}>
+            <Text style={[styles.tabText, tab === activeTab && styles.activeTab]}>{tab}</Text>
+          </Pressable>
+        ))}
+      </View>
+      <View style={styles.infoCard}>
+        {activeTab === 'Description' ? (
+          <Text style={styles.body}>{destination.description}</Text>
+        ) : (
+          (activeTab === 'Information' ? information : transportation).map(([label, value]) => (
+            <View key={label} style={styles.infoRow}>
+              <Text style={typography.cardTitle}>{label}</Text>
+              <Text style={styles.metadata}>{value}</Text>
+            </View>
+          ))
+        )}
+      </View>
+    </View>
+  );
+}
+
+function DestinationActionButtons() {
+  return (
+    <View style={styles.actions}>
+      <Pressable disabled accessibilityRole="button" style={[SuroyPrimaryButton.container, styles.action]}>
+        <Text style={styles.primaryLabel}>Add to trip</Text>
+      </Pressable>
+      <Pressable disabled accessibilityRole="button" style={[styles.action, styles.outline]}>
+        <Text style={styles.outlineLabel}>Get directions</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.background },
+  hero: { overflow: 'hidden', backgroundColor: colors.background },
+  fade: { position: 'absolute', bottom: 0, width: '100%', height: '44%' },
+  heroSafeArea: { alignSelf: 'stretch' },
+  heroActions: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 17, paddingTop: 12 },
+  iconButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  favorite: { borderRadius: 22, backgroundColor: colors.background },
+  favoriteSelected: { backgroundColor: colors.orange },
+  content: {
+    width: '100%',
+    maxWidth: layout.maxWidth,
+    alignSelf: 'center',
+    paddingHorizontal: layout.gutter,
+    paddingTop: 20,
+    gap: 27,
+  },
+  heading: { gap: 15 },
+  title: { ...typography.pageTitle, maxWidth: '78%' },
+  metadata: { ...typography.label },
+  tabs: { flexDirection: 'row', gap: 4 },
+  tab: { flex: 1, minWidth: 0, alignItems: 'center', justifyContent: 'center', paddingVertical: 9, minHeight: 44 },
+  tabText: { ...typography.label, textAlign: 'center' },
+  activeTab: { color: colors.orange },
+  infoCard: {
+    backgroundColor: colors.card,
+    borderRadius: layout.cardRadius,
+    paddingHorizontal: 17,
+    paddingVertical: 18,
+    minHeight: 128,
+    justifyContent: 'center',
+    gap: 12,
+  },
+  body: { ...typography.body, lineHeight: 20 },
+  infoRow: { gap: 4 },
+  actions: { gap: 10, marginTop: 13 },
+  action: { minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: layout.cardRadius, padding: 8 },
+  primaryLabel: { ...SuroyPrimaryButton.label, fontSize: 14, textAlign: 'center' },
+  outline: { borderWidth: 1.5, borderColor: colors.orange },
+  outlineLabel: { ...typography.action, fontSize: 14, color: colors.orange, textAlign: 'center' },
+  missing: { padding: layout.gutter, gap: 16, alignItems: 'flex-start' },
+});

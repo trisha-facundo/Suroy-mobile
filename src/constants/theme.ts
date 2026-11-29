@@ -64,12 +64,44 @@ export const Spacing = {
 export const BottomTabInset = Platform.select({ ios: 50, android: 80 }) ?? 0;
 export const MaxContentWidth = 800;
 
-export const HomeColors = {
-  background: '#EBDDC8',
-  card: '#FAFAF8',
-  text: '#252725',
-  secondary: '#686D67',
+export const SuroyColors = {
+  background: '#F9E8E8',
+  card: '#FFFFFF',
+  navigation: '#FAFAF8',
+  text: '#343A36',
+  secondary: '#666B66',
   orange: '#E66C3C',
   olive: '#A5A744',
   dot: '#CEB88B',
+  subtle: '#EEEFEB',
+} as const;
+
+export const SuroyType = {
+  pageTitle: { fontFamily: 'Montserrat-Bold', fontSize: 32, color: SuroyColors.olive },
+  sectionTitle: { fontFamily: 'Montserrat-Bold', fontSize: 20, color: SuroyColors.text },
+  cardTitle: { fontFamily: 'Montserrat-SemiBold', fontSize: 14, color: SuroyColors.text },
+  body: { fontFamily: 'Montserrat-Regular', fontSize: 14, color: SuroyColors.text },
+  caption: { fontFamily: 'Montserrat-Regular', fontSize: 11, color: SuroyColors.secondary },
+  label: { fontFamily: 'Montserrat-Medium', fontSize: 12, color: SuroyColors.secondary },
+  action: { fontFamily: 'Montserrat-SemiBold', fontSize: 12, color: SuroyColors.text },
+} as const;
+
+export const SuroyLayout = {
+  gutter: 24,
+  topPadding: 22,
+  maxWidth: 520,
+  cardRadius: 11,
+  imageRadius: 7,
+} as const;
+
+export const SuroyPrimaryButton = {
+  container: {
+    minHeight: 36,
+    paddingVertical: 8,
+    paddingHorizontal: 14,
+    justifyContent: 'center',
+    backgroundColor: SuroyColors.orange,
+    borderRadius: SuroyLayout.cardRadius,
+  },
+  label: { ...SuroyType.action, color: SuroyColors.card },
 } as const;

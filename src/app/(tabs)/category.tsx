@@ -1,0 +1,151 @@
+import { Image } from 'expo-image';
+import { Link } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { SymbolView } from 'expo-symbols';
+import { useState } from 'react';
+import { FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { BudgetModal } from '@/components/BudgetModal';
+import { SuroyColors as colors, SuroyLayout as layout, SuroyPrimaryButton, SuroyType as typography } from '@/constants/theme';
+import { destinations, type Destination } from '@/data/destinations';
+
+const filters = ['All', 'Adventure', 'Nature', 'Culture'] as const;
+const gap = 12;
+
+
+export default function CategoryScreen() {
+  const [budget, setBudget] = useState({ amount: 200, people: 1 });
+  const [budgetVisible, setBudgetVisible] = useState(false);
+
+  return (
+    <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>
+      <StatusBar style="dark" />
+      <FlatList
+        style={styles.list}
+        contentContainerStyle={styles.content}
+        data={destinations}
+        numColumns={2}
+        keyExtractor={(destination) => destination.id}
+        renderItem={({ item }) => <DestinationGridCard destination={item} />}
+        ListHeaderComponent={<CategoryHeader onBudgetPress={() => setBudgetVisible(true)} />}
+        columnWrapperStyle={styles.row}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      />
+      <BudgetModal
+        visible={budgetVisible}
+        initialBudget={budget.amount}
+        initialPeople={budget.people}
+        onSave={(amount, people) => {
+          setBudget({ amount, people });
+          setBudgetVisible(false);
+        }}
+        onClose={() => setBudgetVisible(false)}
+      />
+    </SafeAreaView>
+  );
+}
+
+function CategoryHeader({ onBudgetPress }: { onBudgetPress: () => void }) {
+  return (
+    <View style={styles.header}>
+      <View style={styles.titleRow}>
+        <Text accessibilityRole="header" style={styles.title}>Categories</Text>
+        <Pressable onPress={onBudgetPress} accessibilityRole="button" style={styles.budget}>
+          <Text style={styles.budgetText}>+ Budget</Text>
+        </Pressable>
+      </View>
+      <TextInput
+        accessibilityLabel="Search"
+        placeholder="Search"
+        placeholderTextColor={colors.secondary}
+        returnKeyType="search"
+        style={styles.search}
+      />
+      <ScrollView
+        horizontal
+        keyboardShouldPersistTaps="handled"
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.filters}>
+        {filters.map((label) => (
+          <CategoryFilter key={label} label={label} selected={label === 'All'} />
+        ))}
+      </ScrollView>
+    </View>
+  );
+}
+
+function CategoryFilter({ label, selected }: { label: string; selected: boolean }) {
+  return (
+    <Pressable
+      disabled
+      accessibilityRole="button"
+      accessibilityState={{ selected }}
+      style={[styles.filter, selected && styles.selectedFilter]}>
+      <Text style={[styles.filterText, selected && styles.selectedFilterText]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+function DestinationGridCard({ destination }: { destination: Destination }) {
+  return (
+    <Link href={{ pathname: '/destination/[id]', params: { id: destination.id } }} asChild>
+      <Pressable style={styles.card}>
+        <Image source={destination.image} contentFit="cover" style={styles.image} />
+        <View style={styles.cardCaption}>
+          <View style={styles.cardText}>
+            <Text numberOfLines={1} style={styles.name}>{destination.name}</Text>
+            <Text numberOfLines={1} style={styles.location}>{destination.location}</Text>
+          </View>
+          <SymbolView
+            name={{ ios: 'heart.fill', android: 'favorite', web: 'favorite' }}
+            size={16}
+            tintColor={colors.orange}
+            accessible={false}
+          />
+        </View>
+      </Pressable>
+    </Link>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.background },
+  list: { flex: 1 },
+  content: { width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center', paddingHorizontal: layout.gutter, paddingTop: layout.topPadding, paddingBottom: 28 },
+  header: { gap: 12, marginBottom: 24 },
+  titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 8 },
+  title: { flexShrink: 1, ...typography.pageTitle },
+  budget: SuroyPrimaryButton.container,
+  budgetText: SuroyPrimaryButton.label,
+  search: {
+    minHeight: 44,
+    paddingVertical: 11,
+    paddingHorizontal: 16,
+    borderRadius: layout.cardRadius,
+    backgroundColor: colors.card,
+    ...typography.body,
+  },
+  filters: { gap: 10, flexGrow: 1 },
+  filter: {
+    flexGrow: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    minHeight: 32,
+    paddingVertical: 7,
+    paddingHorizontal: 13,
+    borderRadius: layout.cardRadius,
+    backgroundColor: colors.card,
+  },
+  selectedFilter: { backgroundColor: colors.orange },
+  filterText: { ...typography.label },
+  selectedFilterText: { ...typography.action },
+  row: { gap, marginBottom: gap },
+  card: { flex: 1, minWidth: 0, padding: 8, borderRadius: layout.cardRadius, backgroundColor: colors.card },
+  image: { width: '100%', aspectRatio: 1.41, borderRadius: layout.imageRadius, backgroundColor: colors.background },
+  cardCaption: { flexDirection: 'row', alignItems: 'center', gap: 5, padding: 3, paddingTop: 7 },
+  cardText: { flex: 1, gap: 3, minWidth: 0 },
+  name: { ...typography.cardTitle },
+  location: { ...typography.caption },
+});

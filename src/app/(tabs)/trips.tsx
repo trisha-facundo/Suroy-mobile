@@ -1,0 +1,117 @@
+import { Link } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import {
+  SuroyColors as colors,
+  SuroyLayout as layout,
+  SuroyPrimaryButton,
+  SuroyType as typography,
+} from '@/constants/theme';
+
+const mockTrips = [
+  { id: '1', number: '01', name: 'Trip Name', date: 'Date', places: 2 },
+  { id: '2', number: '01', name: 'Trip Name', date: 'Date', places: 2 },
+];
+
+const peach = '#F9EFE7';
+
+export default function TripsScreen() {
+  return (
+    <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>
+      <StatusBar style="dark" />
+      <ScrollView contentContainerStyle={styles.content}>
+        <View style={styles.header}>
+          <View style={styles.titleRow}>
+            <Text accessibilityRole="header" style={styles.title}>Trips</Text>
+            <Link href="/new-trip" push asChild>
+              <Pressable accessibilityRole="button" style={SuroyPrimaryButton.container}>
+                <Text style={SuroyPrimaryButton.label}>+ New Trip</Text>
+              </Pressable>
+            </Link>
+          </View>
+          <Text style={styles.mutedBody}>Plan your next adventure!</Text>
+        </View>
+        <View style={styles.tripList}>
+          <Text accessibilityRole="header" style={styles.sectionTitle}>Your trips</Text>
+          {mockTrips.map((trip) => <TripCard key={trip.id} {...trip} />)}
+        </View>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+type TripCardProps = Omit<(typeof mockTrips)[number], 'id'>;
+
+function TripCard({ number, name, date, places }: TripCardProps) {
+  return (
+    <View style={styles.card}>
+      <View style={styles.tripSummary}>
+        <View style={styles.numberBadge}>
+          <Text style={styles.numberText}>{number}</Text>
+        </View>
+        <View style={styles.tripDetails}>
+          <Text style={styles.tripName}>{name}</Text>
+          <Text style={styles.mutedBody}>{date} | {places} Places</Text>
+        </View>
+      </View>
+      <View style={styles.divider} />
+      <View style={styles.actions}>
+        <Pressable disabled accessibilityRole="button" style={[styles.action, styles.edit]}>
+          <Text style={styles.editText}>Edit</Text>
+        </Pressable>
+        <Pressable disabled accessibilityRole="button" style={[styles.action, styles.delete]}>
+          <Text style={styles.deleteText}>Delete</Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.background },
+  content: {
+    width: '100%',
+    maxWidth: layout.maxWidth,
+    alignSelf: 'center',
+    paddingHorizontal: layout.gutter,
+    paddingTop: layout.topPadding,
+    paddingBottom: 28,
+    gap: 28,
+  },
+  header: { gap: 6 },
+  titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  title: { ...typography.pageTitle, flexShrink: 1 },
+  mutedBody: { ...typography.body, color: colors.secondary },
+  tripList: { gap: 10 },
+  sectionTitle: { ...typography.cardTitle, marginBottom: 4 },
+  card: { backgroundColor: colors.card, borderRadius: layout.cardRadius, padding: 16, gap: 14 },
+  tripSummary: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  numberBadge: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: peach,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  numberText: { ...typography.cardTitle, color: '#AC4322' },
+  tripDetails: { flex: 1, gap: 7 },
+  tripName: typography.cardTitle,
+  divider: { height: StyleSheet.hairlineWidth, backgroundColor: '#EBE3DC' },
+  actions: { flexDirection: 'row', gap: 12 },
+  action: {
+    flex: 1,
+    minHeight: 40,
+    paddingVertical: 8,
+    paddingHorizontal: 6,
+    borderRadius: layout.cardRadius,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  edit: { backgroundColor: peach },
+  delete: { backgroundColor: '#FDF1F1' },
+  editText: { ...typography.action, color: '#AC4322' },
+  deleteText: { ...typography.action, color: '#AE2F2B' },
+});

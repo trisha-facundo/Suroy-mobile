@@ -4,14 +4,14 @@ import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import { StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { HomeColors as colors } from '@/constants/theme';
+import { SuroyColors as colors, SuroyLayout as layout, SuroyType as typography } from '@/constants/theme';
 
 const tabs = [
   { label: 'Home', name: 'home', href: '/', icon: { ios: 'house', android: 'home', web: 'home' } },
-  { label: 'Category', name: 'category', href: '/explore', icon: { ios: 'square.grid.2x2', android: 'grid_view', web: 'grid_view' } },
-  { label: 'Map', icon: { ios: 'map', android: 'map', web: 'map' } },
-  { label: 'Trips', icon: { ios: 'suitcase', android: 'luggage', web: 'luggage' } },
-  { label: 'Profile', icon: { ios: 'person', android: 'person', web: 'person' } },
+  { label: 'Category', name: 'category', href: '/category', icon: { ios: 'square.grid.2x2', android: 'grid_view', web: 'grid_view' } },
+  { label: 'Map', name: 'map', href: '/map', icon: { ios: 'map', android: 'map', web: 'map' } },
+  { label: 'Trips', name: 'trips', href: '/trips', icon: { ios: 'suitcase', android: 'luggage', web: 'luggage' } },
+  { label: 'Profile', name: 'profile', href: '/profile', icon: { ios: 'person', android: 'person', web: 'person' } },
 ] as const;
 
 export default function AppTabs() {
@@ -28,38 +28,26 @@ export default function AppTabs() {
       }]}>
         <View style={styles.tabRow} accessibilityRole="tablist">
           {tabs.map((tab) => {
-            if ('href' in tab) {
-              const selected = pathname === tab.href;
-
-              return (
-                <TabTrigger
-                  key={tab.name}
-                  name={tab.name}
-                  accessibilityRole="tab"
-                  accessibilityState={{ selected }}
-                  style={styles.tab}>
-                  <TabLabel label={tab.label} icon={tab.icon} selected={selected} />
-                </TabTrigger>
-              );
-            }
+            const selected = pathname === tab.href;
 
             return (
-              <View
-                key={tab.label}
-                accessible
+              <TabTrigger
+                key={tab.name}
+                name={tab.name}
                 accessibilityRole="tab"
-                accessibilityLabel={tab.label}
-                accessibilityState={{ disabled: true }}
+                aria-selected={selected}
                 style={styles.tab}>
-                <TabLabel label={tab.label} icon={tab.icon} />
-              </View>
+                <TabLabel label={tab.label} icon={tab.icon} selected={selected} />
+              </TabTrigger>
             );
           })}
         </View>
       </View>
       <TabList style={styles.routeList}>
-        <TabTrigger name="home" href="/" />
-        <TabTrigger name="category" href="/explore" />
+        {tabs.map((tab) => (
+          <TabTrigger key={tab.name} name={tab.name} href={tab.href} />
+        ))}
+        <TabTrigger name="explore" href="/explore" />
       </TabList>
     </Tabs>
   );
@@ -73,7 +61,7 @@ function TabLabel({ label, icon, selected = false }: {
   return (
     <>
       <View style={[styles.iconPill, selected && styles.selectedPill]}>
-        <SymbolView name={icon} size={21} tintColor={selected ? '#FFFFFF' : colors.text} />
+        <SymbolView name={icon} size={21} tintColor={selected ? colors.card : colors.secondary} />
       </View>
       <Text style={[styles.label, selected && styles.selectedLabel]}>{label}</Text>
     </>
@@ -86,15 +74,15 @@ const styles = StyleSheet.create({
   routeList: { display: 'none' },
   bar: {
     flexShrink: 0,
-    backgroundColor: colors.card,
+    backgroundColor: colors.navigation,
     borderTopLeftRadius: 25,
     borderTopRightRadius: 25,
     paddingTop: 9,
   },
-  tabRow: { flexDirection: 'row', width: '100%', maxWidth: 520, alignSelf: 'center' },
+  tabRow: { flexDirection: 'row', width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center' },
   tab: { flex: 1, minWidth: 0, minHeight: 48, alignItems: 'center', gap: 6 },
   iconPill: { width: 46, height: 32, borderRadius: 18, justifyContent: 'center', alignItems: 'center' },
   selectedPill: { backgroundColor: colors.orange },
-  label: { color: colors.secondary, fontFamily: 'Montserrat-Regular', fontSize: 10, textAlign: 'center' },
-  selectedLabel: { fontFamily: 'Montserrat-SemiBold' },
+  label: { ...typography.caption, textAlign: 'center' },
+  selectedLabel: { ...typography.action, color: colors.orange, fontSize: typography.caption.fontSize },
 });

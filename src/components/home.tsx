@@ -1,11 +1,13 @@
 import { Image, type ImageSource } from 'expo-image';
+import { Link } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SymbolView } from 'expo-symbols';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { HomeColors as colors } from '@/constants/theme';
+import { SuroyColors as colors } from '@/constants/theme';
+import { featuredDestination, popularPlaces, type Destination } from '@/data/destinations';
 
 const gutter = 24;
 const categoryGap = 8;
@@ -18,30 +20,12 @@ const photos = {
   forest: require('@/assets/images/home/forest.jpg'),
 } satisfies Record<string, ImageSource | number>;
 
-const featuredDestination = {
-  title: 'Header',
-  description:
-    'The tourism products and services offered in the Municipality of Santo Tomas may be divided into three main categories: food and accommodation, nature and leisure, and inland resorts.',
-  image: photos.mountain,
-};
-
 const categories = [
   { name: 'Adventure', image: photos.waterfall, selected: true },
   { name: 'Nature', image: photos.mountain },
   { name: 'Resorts', image: photos.beach },
   { name: 'Food & Stay', image: photos.forest },
 ];
-
-const popularPlaces = [
-  { id: 'waterfall', image: photos.waterfall },
-  { id: 'beach', image: photos.beach },
-  { id: 'forest', image: photos.forest },
-].map((place) => ({
-  ...place,
-  name: 'Place Name',
-  location: 'Place Location',
-  description: 'Place Descriptions Place Descriptions Place Descriptions',
-}));
 
 export default function Home() {
   const [contentWidth, setContentWidth] = useState(0);
@@ -92,30 +76,27 @@ function HomeHeader() {
   return (
     <View style={styles.header}>
       <Text style={styles.greeting}>Madayaw nga Adlaw, User!</Text>
-      <View style={styles.headingRow}>
-        <Text accessibilityRole="header" style={styles.heading}>Where do you want to go?</Text>
-        <Pressable disabled accessibilityRole="button" style={styles.budget}>
-          <Text style={styles.buttonText}>+ Budget</Text>
-        </Pressable>
-      </View>
+      <Text accessibilityRole="header" style={styles.heading}>Where do you want to go?</Text>
     </View>
   );
 }
 
 function FeaturedDestinationCard() {
   return (
-    <View style={styles.featuredCard}>
-      <Image source={featuredDestination.image} contentFit="cover" style={styles.featuredImage} />
-      <View style={styles.featuredText}>
-        <Text style={styles.featuredTitle}>{featuredDestination.title}</Text>
-        <Text style={styles.description}>{featuredDestination.description}</Text>
-        <Pressable disabled accessibilityRole="button" style={styles.details}>
-          <Text style={styles.buttonText}>Details</Text>
-          <SymbolView name={{ ios: 'arrow.right', android: 'arrow_forward', web: 'arrow_forward' }}
-            size={17} tintColor={colors.text} />
-        </Pressable>
-      </View>
-    </View>
+    <Link href={{ pathname: '/destination/[id]', params: { id: featuredDestination.id } }} asChild>
+      <Pressable style={styles.featuredCard}>
+        <Image source={featuredDestination.image} contentFit="cover" style={styles.featuredImage} />
+        <View style={styles.featuredText}>
+          <Text style={styles.featuredTitle}>{featuredDestination.name}</Text>
+          <Text style={styles.description}>{featuredDestination.description}</Text>
+          <View style={styles.details}>
+            <Text style={styles.buttonText}>Details</Text>
+            <SymbolView name={{ ios: 'arrow.right', android: 'arrow_forward', web: 'arrow_forward' }}
+              size={17} tintColor={colors.text} />
+          </View>
+        </View>
+      </Pressable>
+    </Link>
   );
 }
 
@@ -135,29 +116,30 @@ function CategoryCard({ category, width }: { category: (typeof categories)[numbe
   );
 }
 
-function PopularPlaceCard({ place }: { place: (typeof popularPlaces)[number] }) {
+function PopularPlaceCard({ place }: { place: Destination }) {
   return (
-    <View style={styles.popularCard}>
-      <Image source={place.image} contentFit="cover" style={styles.popularImage} />
-      <View style={styles.popularText}>
-        <View style={styles.placeHeader}>
-          <View style={styles.placeNameGroup}>
-            <Text style={styles.placeTitle}>{place.name}</Text>
-            <View style={styles.location}>
-              <SymbolView name={{ ios: 'mappin.circle', android: 'location_on', web: 'location_on' }}
-                size={14} tintColor={colors.secondary} />
-              <Text style={styles.locationText}>{place.location}</Text>
+    <Link href={{ pathname: '/destination/[id]', params: { id: place.id } }} asChild>
+      <Pressable style={styles.popularCard}>
+        <Image source={place.image} contentFit="cover" style={styles.popularImage} />
+        <View style={styles.popularText}>
+          <View style={styles.placeHeader}>
+            <View style={styles.placeNameGroup}>
+              <Text style={styles.placeTitle}>{place.name}</Text>
+              <View style={styles.location}>
+                <SymbolView name={{ ios: 'mappin.circle', android: 'location_on', web: 'location_on' }}
+                  size={14} tintColor={colors.secondary} />
+                <Text style={styles.locationText}>{place.location}</Text>
+              </View>
+            </View>
+            <View style={styles.favorite}>
+              <SymbolView name={{ ios: 'heart', android: 'favorite', web: 'favorite' }}
+                size={19} tintColor={colors.secondary} />
             </View>
           </View>
-          <Pressable disabled accessibilityRole="button" accessibilityLabel={`Favorite ${place.name}`}
-            style={styles.favorite}>
-            <SymbolView name={{ ios: 'heart', android: 'favorite', web: 'favorite' }}
-              size={19} tintColor={colors.secondary} />
-          </Pressable>
+          <Text numberOfLines={2} style={styles.description}>{place.description}</Text>
         </View>
-        <Text numberOfLines={2} style={styles.description}>{place.description}</Text>
-      </View>
-    </View>
+      </Pressable>
+    </Link>
   );
 }
 
@@ -173,15 +155,7 @@ const styles = StyleSheet.create({
   },
   header: { marginBottom: 2, gap: 3 },
   greeting: { color: colors.secondary, fontFamily: 'Montserrat-Regular', fontSize: 11 },
-  headingRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  heading: { flex: 1, color: colors.text, fontFamily: 'Montserrat-Bold', fontSize: 16 },
-  budget: {
-    paddingHorizontal: 15,
-    minHeight: 32,
-    justifyContent: 'center',
-    backgroundColor: colors.card,
-    borderRadius: 24,
-  },
+  heading: { color: colors.text, fontFamily: 'Montserrat-Bold', fontSize: 14 },
   buttonText: { color: colors.text, fontFamily: 'Montserrat-SemiBold', fontSize: 11 },
   featuredCard: {
     flexDirection: 'row',

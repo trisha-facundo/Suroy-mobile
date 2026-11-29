@@ -1,0 +1,208 @@
+import { StatusBar } from 'expo-status-bar';
+import { SymbolView, type SymbolViewProps } from 'expo-symbols';
+import { Fragment } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import {
+  SuroyColors as colors,
+  SuroyLayout as layout,
+  SuroyPrimaryButton,
+  SuroyType as typography,
+} from '@/constants/theme';
+
+const mockUser = {
+  initials: 'rn',
+  fullName: 'Fullname',
+  email: 'email@gmail.com',
+  role: 'Traveler',
+  savedPlaces: 3,
+};
+
+const peach = '#FAE9E2';
+const terracotta = '#AC4322';
+const divider = '#EBE3DC';
+
+
+type ProfileMenuEntry = {
+  title: string;
+  subtitle?: string;
+  icon: SymbolViewProps['name'];
+};
+
+const profileSections: { title: string; items: ProfileMenuEntry[] }[] = [
+  {
+    title: 'Account',
+    items: [
+      {
+        title: 'Favorites',
+        subtitle: `${mockUser.savedPlaces} saved places`,
+        icon: { ios: 'heart', android: 'favorite', web: 'favorite' },
+      },
+      {
+        title: 'Edit Profile',
+        icon: { ios: 'slider.horizontal.3', android: 'tune', web: 'tune' },
+      },
+      {
+        title: 'Change Password',
+        icon: { ios: 'lock', android: 'lock', web: 'lock' },
+      },
+    ],
+  },
+  {
+    title: 'Preferences',
+    items: [
+      {
+        title: 'Location Permission',
+        subtitle: 'On — tap to manage in device setting',
+        icon: { ios: 'mappin.circle', android: 'location_on', web: 'location_on' },
+      },
+    ],
+  },
+  {
+    title: 'App Information',
+    items: [
+      { title: 'About', icon: { ios: 'info.circle', android: 'info', web: 'info' } },
+      {
+        title: 'Privacy Policy',
+        icon: { ios: 'checkmark.shield', android: 'verified_user', web: 'verified_user' },
+      },
+      {
+        title: 'Terms & Conditions',
+        icon: { ios: 'doc.text', android: 'description', web: 'description' },
+      },
+    ],
+  },
+];
+
+export default function ProfileScreen() {
+  return (
+    <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>
+      <StatusBar style="dark" />
+      <ScrollView contentContainerStyle={styles.content}>
+        <View style={styles.header}>
+          <Text accessibilityRole="header" style={styles.title}>Profile</Text>
+          <Pressable disabled accessibilityRole="button" style={[SuroyPrimaryButton.container, styles.logout]}>
+            <SymbolView
+              name={{ ios: 'rectangle.portrait.and.arrow.right', android: 'logout', web: 'logout' }}
+              size={16}
+              tintColor={colors.card}
+              accessible={false}
+            />
+            <Text style={SuroyPrimaryButton.label}>Logout</Text>
+          </Pressable>
+        </View>
+        <ProfileCard />
+        {profileSections.map((section) => (
+          <View key={section.title} style={styles.section}>
+            <Text accessibilityRole="header" style={styles.sectionTitle}>{section.title}</Text>
+            <View style={styles.menu}>
+              {section.items.map((item, index) => (
+                <Fragment key={item.title}>
+                  {index > 0 && <View style={styles.divider} />}
+                  <ProfileMenuItem {...item} />
+                </Fragment>
+              ))}
+            </View>
+          </View>
+        ))}
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+function ProfileCard() {
+  return (
+    <View style={styles.profileCard}>
+      <View style={styles.avatar}>
+        <Text style={styles.initials}>{mockUser.initials}</Text>
+      </View>
+      <Text style={styles.name}>{mockUser.fullName}</Text>
+      <Text style={styles.email}>{mockUser.email}</Text>
+      <View style={styles.roleBadge}>
+        <Text style={styles.role}>{mockUser.role}</Text>
+      </View>
+    </View>
+  );
+}
+
+function ProfileMenuItem({ title, subtitle, icon }: ProfileMenuEntry) {
+  return (
+    <Pressable disabled accessibilityRole="button" style={styles.menuItem}>
+      <View style={styles.menuIcon}>
+        <SymbolView name={icon} size={20} tintColor={terracotta} accessible={false} />
+      </View>
+      <View style={styles.menuText}>
+        <Text style={styles.menuTitle}>{title}</Text>
+        {subtitle && <Text style={typography.label}>{subtitle}</Text>}
+      </View>
+      <SymbolView
+        name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }}
+        size={18}
+        tintColor={colors.secondary}
+        accessible={false}
+      />
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.background },
+  content: {
+    width: '100%',
+    maxWidth: layout.maxWidth,
+    alignSelf: 'center',
+    paddingHorizontal: layout.gutter,
+    paddingTop: layout.topPadding,
+    paddingBottom: 28,
+    gap: 16,
+  },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 20 },
+  title: { ...typography.pageTitle, flexShrink: 1 },
+  logout: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  profileCard: {
+    alignItems: 'center',
+    backgroundColor: colors.card,
+    borderRadius: layout.cardRadius,
+    paddingHorizontal: 16,
+    paddingVertical: 18,
+    gap: 7,
+  },
+  avatar: {
+    width: 100,
+    height: 100,
+    borderRadius: 50,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: peach,
+    marginBottom: 2,
+  },
+  initials: { ...typography.sectionTitle, fontSize: 26, color: terracotta },
+  name: { ...typography.sectionTitle, textAlign: 'center' },
+  email: { ...typography.label, textAlign: 'center' },
+  roleBadge: {
+    maxWidth: '100%',
+    backgroundColor: '#FDF1F1',
+    borderColor: divider,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: layout.cardRadius,
+    paddingHorizontal: 22,
+    paddingVertical: 5,
+  },
+  role: { ...typography.label, color: colors.olive, textAlign: 'center' },
+  section: { gap: 8 },
+  sectionTitle: typography.sectionTitle,
+  menu: { backgroundColor: colors.card, borderRadius: layout.cardRadius },
+  menuItem: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 14, gap: 12 },
+  menuText: { flex: 1, minWidth: 0, gap: 3 },
+  menuTitle: { ...typography.cardTitle, fontSize: 16 },
+  menuIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: layout.cardRadius,
+    backgroundColor: peach,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  divider: { height: StyleSheet.hairlineWidth, backgroundColor: divider },
+});
