@@ -13,6 +13,7 @@ import {
   SuroyType as typography,
 } from '@/constants/theme';
 import { destinations, type Destination } from '@/data/destinations';
+import { useFavorites } from '@/hooks/use-favorites';
 
 const tabs = ['Description', 'Information', 'Transportation'] as const;
 const unavailable = 'Not available';
@@ -54,7 +55,7 @@ function DestinationDetails({ destination }: { destination: Destination }) {
     <View style={styles.screen} onLayout={({ nativeEvent }) => setViewportHeight(nativeEvent.layout.height)}>
       <StatusBar style="dark" />
       <ScrollView contentInsetAdjustmentBehavior="never">
-        <DestinationHero image={destination.image} height={heroHeight} />
+        <DestinationHero destination={destination} height={heroHeight} />
         <SafeAreaView edges={['left', 'right']} style={styles.screen}>
           <View style={[styles.content, { paddingBottom: bottom + 28 }]}>
             <View style={styles.heading}>
@@ -70,12 +71,13 @@ function DestinationDetails({ destination }: { destination: Destination }) {
   );
 }
 
-function DestinationHero({ image, height }: { image: Destination['image']; height: number }) {
-  const [favorite, setFavorite] = useState(false);
+function DestinationHero({ destination, height }: { destination: Destination; height: number }) {
+  const { favoriteIds, toggleFavorite } = useFavorites();
+  const favorite = favoriteIds.includes(destination.id);
 
   return (
     <View style={[styles.hero, { height }]}>
-      <Image source={image} contentFit="cover" style={StyleSheet.absoluteFill} />
+      <Image source={destination.image} contentFit="cover" style={StyleSheet.absoluteFill} />
       <Image source={require('@/assets/images/destination-fade.svg')} contentFit="fill" style={styles.fade} />
       <SafeAreaView edges={['top', 'left', 'right']} style={styles.heroSafeArea}>
         <View style={styles.heroActions}>
@@ -87,7 +89,7 @@ function DestinationHero({ image, height }: { image: Destination['image']; heigh
             accessibilityRole="button"
             accessibilityLabel={favorite ? 'Remove favorite' : 'Add favorite'}
             accessibilityState={{ selected: favorite }}
-            onPress={() => setFavorite((value) => !value)}
+            onPress={() => toggleFavorite(destination.id)}
             style={[styles.iconButton, styles.favorite, favorite && styles.favoriteSelected]}>
             <SymbolView
               name={{ ios: favorite ? 'heart.fill' : 'heart', android: 'favorite', web: 'favorite' }}

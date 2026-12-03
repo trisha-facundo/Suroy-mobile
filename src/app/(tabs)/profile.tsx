@@ -1,3 +1,4 @@
+import { Link } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import { Fragment } from 'react';
@@ -10,14 +11,9 @@ import {
   SuroyPrimaryButton,
   SuroyType as typography,
 } from '@/constants/theme';
+import { useFavorites } from '@/hooks/use-favorites';
+import { useProfile } from '@/hooks/use-profile';
 
-const mockUser = {
-  initials: 'rn',
-  fullName: 'Fullname',
-  email: 'email@gmail.com',
-  role: 'Traveler',
-  savedPlaces: 3,
-};
 
 const peach = '#FAE9E2';
 const terracotta = '#AC4322';
@@ -28,6 +24,7 @@ type ProfileMenuEntry = {
   title: string;
   subtitle?: string;
   icon: SymbolViewProps['name'];
+  href?: '/favorites' | '/edit-profile' | '/about' | '/privacy-policy' | '/change-password' | '/terms-conditions';
 };
 
 const profileSections: { title: string; items: ProfileMenuEntry[] }[] = [
@@ -36,15 +33,17 @@ const profileSections: { title: string; items: ProfileMenuEntry[] }[] = [
     items: [
       {
         title: 'Favorites',
-        subtitle: `${mockUser.savedPlaces} saved places`,
+        href: '/favorites',
         icon: { ios: 'heart', android: 'favorite', web: 'favorite' },
       },
       {
         title: 'Edit Profile',
+        href: '/edit-profile',
         icon: { ios: 'slider.horizontal.3', android: 'tune', web: 'tune' },
       },
       {
         title: 'Change Password',
+        href: '/change-password',
         icon: { ios: 'lock', android: 'lock', web: 'lock' },
       },
     ],
@@ -62,13 +61,15 @@ const profileSections: { title: string; items: ProfileMenuEntry[] }[] = [
   {
     title: 'App Information',
     items: [
-      { title: 'About', icon: { ios: 'info.circle', android: 'info', web: 'info' } },
+      { title: 'About', href: '/about', icon: { ios: 'info.circle', android: 'info', web: 'info' } },
       {
         title: 'Privacy Policy',
+        href: '/privacy-policy',
         icon: { ios: 'checkmark.shield', android: 'verified_user', web: 'verified_user' },
       },
       {
         title: 'Terms & Conditions',
+        href: '/terms-conditions',
         icon: { ios: 'doc.text', android: 'description', web: 'description' },
       },
     ],
@@ -76,6 +77,8 @@ const profileSections: { title: string; items: ProfileMenuEntry[] }[] = [
 ];
 
 export default function ProfileScreen() {
+  const { favoriteIds } = useFavorites();
+
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>
       <StatusBar style="dark" />
@@ -100,7 +103,10 @@ export default function ProfileScreen() {
               {section.items.map((item, index) => (
                 <Fragment key={item.title}>
                   {index > 0 && <View style={styles.divider} />}
-                  <ProfileMenuItem {...item} />
+                  <ProfileMenuItem
+                    {...item}
+                    subtitle={item.title === 'Favorites' ? `${favoriteIds.length} saved places` : item.subtitle}
+                  />
                 </Fragment>
               ))}
             </View>
@@ -112,23 +118,24 @@ export default function ProfileScreen() {
 }
 
 function ProfileCard() {
+  const { profile } = useProfile();
   return (
     <View style={styles.profileCard}>
       <View style={styles.avatar}>
-        <Text style={styles.initials}>{mockUser.initials}</Text>
+        <Text style={styles.initials}>{profile.initials}</Text>
       </View>
-      <Text style={styles.name}>{mockUser.fullName}</Text>
-      <Text style={styles.email}>{mockUser.email}</Text>
+      <Text style={styles.name}>{profile.fullName}</Text>
+      <Text style={styles.email}>{profile.email}</Text>
       <View style={styles.roleBadge}>
-        <Text style={styles.role}>{mockUser.role}</Text>
+        <Text style={styles.role}>{profile.role}</Text>
       </View>
     </View>
   );
 }
 
-function ProfileMenuItem({ title, subtitle, icon }: ProfileMenuEntry) {
-  return (
-    <Pressable disabled accessibilityRole="button" style={styles.menuItem}>
+function ProfileMenuItem({ title, subtitle, icon, href }: ProfileMenuEntry) {
+  const row = (
+    <Pressable disabled={!href} accessibilityRole={href ? 'link' : 'button'} style={styles.menuItem}>
       <View style={styles.menuIcon}>
         <SymbolView name={icon} size={20} tintColor={terracotta} accessible={false} />
       </View>
@@ -144,6 +151,8 @@ function ProfileMenuItem({ title, subtitle, icon }: ProfileMenuEntry) {
       />
     </Pressable>
   );
+
+  return href ? <Link href={href} asChild>{row}</Link> : row;
 }
 
 const styles = StyleSheet.create({

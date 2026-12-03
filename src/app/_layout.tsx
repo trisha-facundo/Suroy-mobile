@@ -4,6 +4,8 @@ import { useFonts } from 'expo-font';
 
 
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
+import { FavoritesProvider } from '@/hooks/use-favorites';
+import { ProfileProvider } from '@/hooks/use-profile';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 
 SplashScreen.preventAutoHideAsync();
@@ -25,11 +27,21 @@ export default function RootLayout() {
   return (
     <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
       <AnimatedSplashOverlay />
-      <Stack screenOptions={{ headerShown: false }}>
-        <Stack.Screen name="(tabs)" />
-        <Stack.Screen name="destination/[id]" />
-        <Stack.Screen name="new-trip" />
-      </Stack>
+      <FavoritesProvider>
+        <ProfileProvider>
+          <Stack screenOptions={{ headerShown: false }}>
+            <Stack.Screen name="(tabs)" />
+            <Stack.Screen name="destination/[id]" />
+            <Stack.Screen name="new-trip" />
+            <Stack.Screen name="favorites" />
+            <Stack.Screen name="edit-profile" />
+            <Stack.Screen name="about" />
+            <Stack.Screen name="privacy-policy" />
+            <Stack.Screen name="change-password" />
+            <Stack.Screen name="terms-conditions" />
+          </Stack>
+        </ProfileProvider>
+      </FavoritesProvider>
     </ThemeProvider>
   );
 }

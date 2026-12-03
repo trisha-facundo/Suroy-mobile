@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { FavoriteButton } from '@/components/FavoriteButton';
 import { SuroyColors as colors } from '@/constants/theme';
 import { featuredDestination, popularPlaces, type Destination } from '@/data/destinations';
 
@@ -118,28 +119,27 @@ function CategoryCard({ category, width }: { category: (typeof categories)[numbe
 
 function PopularPlaceCard({ place }: { place: Destination }) {
   return (
-    <Link href={{ pathname: '/destination/[id]', params: { id: place.id } }} asChild>
-      <Pressable style={styles.popularCard}>
-        <Image source={place.image} contentFit="cover" style={styles.popularImage} />
-        <View style={styles.popularText}>
-          <View style={styles.placeHeader}>
-            <View style={styles.placeNameGroup}>
-              <Text style={styles.placeTitle}>{place.name}</Text>
-              <View style={styles.location}>
-                <SymbolView name={{ ios: 'mappin.circle', android: 'location_on', web: 'location_on' }}
-                  size={14} tintColor={colors.secondary} />
-                <Text style={styles.locationText}>{place.location}</Text>
+    <View>
+      <Link href={{ pathname: '/destination/[id]', params: { id: place.id } }} asChild>
+        <Pressable style={styles.popularCard}>
+          <Image source={place.image} contentFit="cover" style={styles.popularImage} />
+          <View style={styles.popularText}>
+            <View style={styles.placeHeader}>
+              <View style={styles.placeNameGroup}>
+                <Text style={styles.placeTitle}>{place.name}</Text>
+                <View style={styles.location}>
+                  <SymbolView name={{ ios: 'mappin.circle', android: 'location_on', web: 'location_on' }}
+                    size={14} tintColor={colors.secondary} />
+                  <Text style={styles.locationText}>{place.location}</Text>
+                </View>
               </View>
             </View>
-            <View style={styles.favorite}>
-              <SymbolView name={{ ios: 'heart', android: 'favorite', web: 'favorite' }}
-                size={19} tintColor={colors.secondary} />
-            </View>
+            <Text numberOfLines={2} style={styles.description}>{place.description}</Text>
           </View>
-          <Text numberOfLines={2} style={styles.description}>{place.description}</Text>
-        </View>
-      </Pressable>
-    </Link>
+        </Pressable>
+      </Link>
+      <FavoriteButton id={place.id} name={place.name} style={styles.favorite} />
+    </View>
   );
 }
 
@@ -195,10 +195,10 @@ const styles = StyleSheet.create({
   popularCard: { flexDirection: 'row', gap: 13, padding: 10, borderRadius: 19, backgroundColor: colors.card },
   popularImage: { width: '31%', aspectRatio: 0.94, borderRadius: 12, backgroundColor: colors.background },
   popularText: { flex: 1, paddingVertical: 2, gap: 11 },
-  placeHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 4 },
+  placeHeader: { paddingRight: 38, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 4 },
   placeNameGroup: { flex: 1, gap: 4, paddingTop: 3 },
   placeTitle: { color: colors.text, fontFamily: 'Montserrat-SemiBold', fontSize: 14 },
   location: { flexDirection: 'row', alignItems: 'center', gap: 3 },
   locationText: { flexShrink: 1, color: colors.secondary, fontFamily: 'Montserrat-Regular', fontSize: 10 },
-  favorite: { width: 30, height: 30, borderRadius: 15, backgroundColor: '#EEEFEB', alignItems: 'center', justifyContent: 'center' },
+  favorite: { position: 'absolute', top: 4, right: 4, borderRadius: 22 },
 });
