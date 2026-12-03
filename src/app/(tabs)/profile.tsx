@@ -85,6 +85,16 @@ export default function ProfileScreen() {
   const { session, signOut } = useAuth();
   const [confirmingLogout, setConfirmingLogout] = useState(false);
 
+  function openAccountAction() {
+    if (session) setConfirmingLogout(true);
+    else router.navigate('/sign-in');
+  }
+
+  function finishLogout() {
+    setConfirmingLogout(false);
+    router.dismissTo('/');
+  }
+
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>
       <MainScreenBackground />
@@ -92,10 +102,7 @@ export default function ProfileScreen() {
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.header}>
           <Text accessibilityRole="header" style={[styles.title, suroyVisuals.title]}>Profile</Text>
-          <Pressable onPress={() => {
-            if (session) setConfirmingLogout(true);
-            else router.navigate('/sign-in');
-          }} accessibilityRole="button" style={[SuroyPrimaryButton.container, suroyVisuals.button, styles.logout]}>
+          <Pressable onPress={openAccountAction} accessibilityRole="button" style={[SuroyPrimaryButton.container, suroyVisuals.button, styles.logout]}>
             {session && <SymbolView
               name={{ ios: 'rectangle.portrait.and.arrow.right', android: 'logout', web: 'logout' }}
               size={16}
@@ -127,10 +134,7 @@ export default function ProfileScreen() {
         <LogoutConfirmationModal
           onCancel={() => setConfirmingLogout(false)}
           onLogout={signOut}
-          onLoggedOut={() => {
-            setConfirmingLogout(false);
-            router.dismissTo('/');
-          }}
+          onLoggedOut={finishLogout}
         />
       )}
     </SafeAreaView>

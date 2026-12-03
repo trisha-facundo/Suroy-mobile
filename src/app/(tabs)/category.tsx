@@ -15,10 +15,15 @@ import { destinations, type Destination } from '@/data/destinations';
 const filters = ['All', 'Adventure', 'Nature', 'Culture'] as const;
 const gap = 12;
 
-
+// Show the destination grid and keep the last saved budget for the open screen.
 export default function CategoryScreen() {
   const [budget, setBudget] = useState({ amount: 200, people: 1 });
   const [budgetVisible, setBudgetVisible] = useState(false);
+
+  function saveBudget(amount: number, people: number) {
+    setBudget({ amount, people });
+    setBudgetVisible(false);
+  }
 
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>
@@ -40,10 +45,7 @@ export default function CategoryScreen() {
         visible={budgetVisible}
         initialBudget={budget.amount}
         initialPeople={budget.people}
-        onSave={(amount, people) => {
-          setBudget({ amount, people });
-          setBudgetVisible(false);
-        }}
+        onSave={saveBudget}
         onClose={() => setBudgetVisible(false)}
       />
     </SafeAreaView>

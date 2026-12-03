@@ -33,10 +33,12 @@ export function AuthProvider({ children, service }: PropsWithChildren<{ service?
   const pathname = usePathname();
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(Boolean(service));
+  // Keep the requested action in memory while the user moves between the auth screens.
   const intent = useRef<{ action: (session: Session) => void; resume: boolean } | null>(null);
-  const opening = useRef(false);
+  const redirectingToSignIn = useRef(false);
   const authVisited = useRef(false);
-  const attempt = useRef(0);
+  // Changing routes makes any response from the previous auth screen stale.
+  const routeVersion = useRef(0);
   const previousPath = useRef(pathname);
   const authenticating = useRef(false);
 
@@ -53,39 +55,43 @@ export function AuthProvider({ children, service }: PropsWithChildren<{ service?
   useEffect(() => {
     if (previousPath.current !== pathname) {
       previousPath.current = pathname;
-      attempt.current++;
+      routeVersion.current++;
     }
 
     if (pathname === '/sign-in' || pathname === '/sign-up') {
       authVisited.current = true;
-      opening.current = false;
+      redirectingToSignIn.current = false;
       return;
     }
 
+    // Consume the intent once after returning from auth. Back without success discards it.
     if (!authVisited.current) return;
     authVisited.current = false;
     const pending = intent.current;
     intent.current = null;
-    opening.current = false;
+    redirectingToSignIn.current = false;
     if (pending?.resume && session) pending.action(session);
   }, [pathname, session]);
 
   function requireSession(action: (session: Session) => void, replace = false) {
     if (session) {
       action(session);
-    } else if (!opening.current) {
-      opening.current = true;
-      intent.current = { action, resume: false };
-      if (replace) router.replace('/sign-in');
-      else router.navigate('/sign-in');
+      return;
     }
+
+    if (redirectingToSignIn.current) return;
+    redirectingToSignIn.current = true;
+    intent.current = { action, resume: false };
+    // Replace a protected deep link so Back cannot reopen the locked screen.
+    if (replace) router.replace('/sign-in');
+    else router.navigate('/sign-in');
   }
 
   async function authenticate(request: AuthRequest) {
     if (!service) throw new Error('Account access is unavailable in this build.');
     if (authenticating.current) throw new Error('Account access is already in progress.');
     authenticating.current = true;
-    const currentAttempt = attempt.current;
+    const startingRouteVersion = routeVersion.current;
     let authenticated: Session | null;
 
     try {
@@ -93,7 +99,8 @@ export function AuthProvider({ children, service }: PropsWithChildren<{ service?
       authenticated = request.mode === 'signUp'
         ? await service.signUp({ email, password, fullName: request.fullName })
         : await service.signIn(email, password);
-      if (currentAttempt !== attempt.current) {
+      if (startingRouteVersion !== routeVersion.current) {
+        // The provider may have stored a session even though the user left the form.
         if (authenticated) await service.signOut();
         return 'cancelled';
       }
@@ -103,13 +110,14 @@ export function AuthProvider({ children, service }: PropsWithChildren<{ service?
 
     if (!authenticated) return 'verification-required';
 
+    setSession(authenticated);
     if (intent.current) {
       intent.current.resume = true;
-      setSession(authenticated);
-      if (router.canGoBack()) router.dismiss(pathname === '/sign-up' ? 2 : 1);
+      // Registration opened from Sign In adds one more screen to dismiss.
+      const authScreenCount = pathname === '/sign-up' ? 2 : 1;
+      if (router.canGoBack()) router.dismiss(authScreenCount);
       else router.replace('/');
     } else {
-      setSession(authenticated);
       router.dismissTo('/');
     }
     return 'authenticated';
@@ -135,6 +143,7 @@ export function useAuth() {
   return auth;
 }
 
+// Route-level guard for direct links and navigation history.
 export function RequireSession({ children, href }: PropsWithChildren<{ href: Extract<Href, '/favorites' | '/new-trip' | '/edit-profile' | '/change-password'> }>) {
   const pathname = usePathname();
   const { loading, session, requireSession } = useAuth();

@@ -21,6 +21,7 @@ const orange = '#DD7649';
 export function LogoutConfirmationModal({ onCancel, onLogout, onLoggedOut }: LogoutConfirmationModalProps) {
   const reduced = useReducedMotion();
   const progress = useSharedValue(0);
+  // The ref rejects extra presses immediately. State updates the visible buttons.
   const phase = useRef<'ready' | 'submitting' | 'closing'>('ready');
   const mounted = useRef(false);
   const [busy, setBusy] = useState(false);
@@ -46,6 +47,7 @@ export function LogoutConfirmationModal({ onCancel, onLogout, onLoggedOut }: Log
     phase.current = 'closing';
     setClosing(true);
     progress.set(withTiming(0, { duration: reduced ? 90 : 200, easing: Easing.inOut(Easing.cubic) }, (finished) => {
+      // Keep the native modal mounted until the overlay finishes fading out.
       if (finished) scheduleOnRN(onClosed);
     }));
   }

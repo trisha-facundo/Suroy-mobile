@@ -30,6 +30,7 @@ export function AuthScreen({ mode }: { mode: 'signIn' | 'signUp' }) {
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState('');
+  // The ref blocks repeated taps before React renders the disabled button.
   const submitting = useRef(false);
   const [verificationRequired, setVerificationRequired] = useState(false);
 
@@ -44,12 +45,11 @@ export function AuthScreen({ mode }: { mode: 'signIn' | 'signUp' }) {
     if (submitting.current || verificationRequired) return;
     const address = email.trim();
     const name = fullName.trim();
-    if (register && (!name || !address || !password || !confirmation)) {
-      setFeedback('Enter your full name, email, password, and confirmation.');
-      return;
-    }
-    if (!address || !password) {
-      setFeedback('Enter your email and password.');
+    const missingRequiredField = !address || !password || (register && (!name || !confirmation));
+    if (missingRequiredField) {
+      setFeedback(register
+        ? 'Enter your full name, email, password, and confirmation.'
+        : 'Enter your email and password.');
       return;
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) {
@@ -87,6 +87,16 @@ export function AuthScreen({ mode }: { mode: 'signIn' | 'signUp' }) {
       setPassword('');
       setConfirmation('');
     }
+  }
+
+  function switchAuthScreen() {
+    // Stay inside the auth flow so a pending trip or favorite action is kept.
+    if (!register) {
+      router.push('/sign-up');
+      return;
+    }
+    if (router.canGoBack()) router.dismissTo('/sign-in');
+    else router.replace('/sign-in');
   }
 
   return (
@@ -150,11 +160,7 @@ export function AuthScreen({ mode }: { mode: 'signIn' | 'signUp' }) {
             </Animated.View>
             <Animated.Text entering={enter(235)} style={styles.prompt}>
               {register ? 'Already have an account? ' : "Don't have an account? "}
-              <Text accessibilityRole="link" style={[styles.link, register && styles.registrationLink]} onPress={() => {
-                if (register && router.canGoBack()) router.dismissTo('/sign-in');
-                else if (register) router.replace('/sign-in');
-                else router.push('/sign-up');
-              }}>{register ? 'Sign in' : 'Sign up'}</Text>
+              <Text accessibilityRole="link" style={[styles.link, register && styles.registrationLink]} onPress={switchAuthScreen}>{register ? 'Sign in' : 'Sign up'}</Text>
             </Animated.Text>
           </ScrollView>
         </KeyboardAvoidingView>

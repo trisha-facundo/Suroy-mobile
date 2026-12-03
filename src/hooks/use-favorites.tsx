@@ -14,11 +14,13 @@ export function FavoritesProvider({ children }: PropsWithChildren) {
   const [favorites, setFavorites] = useState<{ userId: string; ids: string[] }>();
   const favoriteIds = userId && userId === favorites?.userId ? favorites.ids : [];
 
+  // Clear the local cache on sign-out or when switching to another account.
   if (favorites && favorites.userId !== userId) setFavorites(undefined);
 
   function toggleFavorite(id: string) {
     const removing = favoriteIds.includes(id);
 
+    // Remember whether this press meant to add or remove before opening Sign In.
     requireSession(({ user }) => {
       setFavorites((saved) => {
         const ids = saved?.userId === user.id ? saved.ids : [];

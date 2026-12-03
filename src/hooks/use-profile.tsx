@@ -1,5 +1,6 @@
-import { useAuth } from './use-auth';
 import { createContext, useContext, useState, type PropsWithChildren } from 'react';
+
+import { useAuth } from './use-auth';
 
 const initialProfile = {
   initials: 'G',
@@ -19,8 +20,14 @@ export function ProfileProvider({ children }: PropsWithChildren) {
   const { session } = useAuth();
   const [draft, setDraft] = useState<{ id: string; name: string }>();
   const user = session?.user;
-  const fullName = user ? (draft?.id === user.id ? draft.name : user.name) || user.email : initialProfile.fullName;
+  // Profile edits are local and belong to the current account only.
   if (draft && draft.id !== user?.id) setDraft(undefined);
+
+  let fullName = initialProfile.fullName;
+  if (user) {
+    const accountName = draft?.id === user.id ? draft.name : user.name;
+    fullName = accountName || user.email;
+  }
 
   const initials = fullName.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase();
 

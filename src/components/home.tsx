@@ -32,7 +32,9 @@ const categories = [
 
 export default function Home() {
   const [contentWidth, setContentWidth] = useState(0);
-  const categoryWidth = Math.max(74, (contentWidth - 3 * categoryGap) / categories.length);
+  // Keep cards legible on narrow screens. The horizontal list can scroll when they do not fit.
+  const totalCategoryGaps = (categories.length - 1) * categoryGap;
+  const categoryWidth = Math.max(74, (contentWidth - totalCategoryGaps) / categories.length);
 
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>

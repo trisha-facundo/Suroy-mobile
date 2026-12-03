@@ -30,12 +30,14 @@ type BudgetModalProps = {
 export function BudgetModal({ visible, ...props }: BudgetModalProps) {
   return (
     <Modal transparent visible={visible} animationType="fade" onRequestClose={props.onClose}>
+      {/* Remount the form on open so Cancel discards the unsaved draft. */}
       {visible && <BudgetForm {...props} />}
     </Modal>
   );
 }
 
 function BudgetForm({ initialBudget, initialPeople, onSave, onClose }: Omit<BudgetModalProps, 'visible'>) {
+  // Keep the amount as text so the user can clear it or type a partial decimal.
   const [amount, setAmount] = useState(String(initialBudget));
   const [people, setPeople] = useState(initialPeople);
 
@@ -44,6 +46,7 @@ function BudgetForm({ initialBudget, initialPeople, onSave, onClose }: Omit<Budg
   const atMinimum = people === 1;
 
   function changeAmount(value: string) {
+    // Accept a decimal comma and limit the input to two fractional digits.
     const nextAmount = value.replace(/[^\d.,]/g, '').replace(/,/g, '.');
     if (/^\d{0,9}(?:\.\d{0,2})?$/.test(nextAmount)) {
       setAmount(nextAmount);
@@ -70,6 +73,7 @@ function BudgetForm({ initialBudget, initialPeople, onSave, onClose }: Omit<Budg
             <View style={styles.amountRow}>
               <Text accessible={false} style={styles.peso}>{'\u20B1'}</Text>
               <View style={styles.amountField}>
+                {/* The hidden copy measures how wide the numeric input needs to be. */}
                 <Text accessible={false} numberOfLines={1} style={[styles.amountText, styles.amountMeasure]}>
                   {amount || '0'}
                 </Text>

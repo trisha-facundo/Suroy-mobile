@@ -24,7 +24,6 @@ import {
   SuroyType as typography,
 } from '@/constants/theme';
 import { featuredDestination, popularPlaces, type Destination } from '@/data/destinations';
-
 import { RequireSession, useAuth } from '@/hooks/use-auth';
 
 const places = [popularPlaces[0], featuredDestination, ...popularPlaces.slice(1)];
@@ -48,11 +47,29 @@ function NewTripScreen() {
     name.toLowerCase().includes(search) || location.toLowerCase().includes(search)
   );
   const placeCount = `${selectedIds.length} place${selectedIds.length === 1 ? '' : 's'}`;
-  const incomplete = !name.trim() || !date || selectedIds.length === 0;
+  const tripName = name.trim();
 
   function goBack() {
     if (router.canGoBack()) router.back();
     else router.replace('/trips');
+  }
+
+  // Changes to the itinerary invalidate the preview. Searching leaves the selection intact.
+  function changeName(value: string) {
+    setName(value);
+    setShowPreview(false);
+  }
+
+  function changeDate(value: Date) {
+    setDate(value);
+    setShowPreview(false);
+  }
+
+  function previewTrip() {
+    requireSession(() => {
+      Keyboard.dismiss();
+      setShowPreview(true);
+    });
   }
 
   function togglePlace(id: string) {
@@ -93,12 +110,12 @@ function NewTripScreen() {
                   placeholder="e.g. Weekend getaway"
                   placeholderTextColor={colors.secondary}
                   value={name}
-                  onChangeText={(value) => { setName(value); setShowPreview(false); }}
+                  onChangeText={changeName}
                   style={[styles.input, typography.body]}
                 />
               </View>
 
-              <TravelDateField date={date} onChange={(value) => { setDate(value); setShowPreview(false); }} />
+              <TravelDateField date={date} onChange={changeDate} />
 
               <View style={styles.field}>
                 <Text accessibilityRole="header" style={styles.label}>Choose your places</Text>
@@ -127,14 +144,14 @@ function NewTripScreen() {
 
               {showPreview && (
                 <Text accessibilityLiveRegion="polite" style={styles.preview}>
-                  {incomplete
-                    ? 'Enter a trip name, choose a travel date, and add at least one place.'
-                    : `Trip preview: ${name.trim()} | ${dateFormat.format(date)} | ${placeCount}. Nothing was saved.`}
+                  {tripName && date && selectedIds.length > 0
+                    ? `Trip preview: ${tripName} | ${dateFormat.format(date)} | ${placeCount}. Nothing was saved.`
+                    : 'Enter a trip name, choose a travel date, and add at least one place.'}
                 </Text>
               )}
               <Pressable
                 accessibilityRole="button"
-                onPress={() => requireSession(() => { Keyboard.dismiss(); setShowPreview(true); })}
+                onPress={previewTrip}
                 style={[SuroyPrimaryButton.container, styles.create]}>
                 <Text style={styles.createLabel}>Create trip</Text>
               </Pressable>
@@ -148,6 +165,7 @@ function NewTripScreen() {
 
 function TravelDateField({ date, onChange }: { date: Date | null; onChange: (value: Date) => void }) {
   const [open, setOpen] = useState(false);
+  // The displayed date only changes after the draft date is confirmed.
   const [draft, setDraft] = useState<Date | null>(null);
   const [webDate, setWebDate] = useState('');
 
@@ -223,6 +241,7 @@ function parseTravelDate(value: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
   const [year, month, day] = value.split('-').map(Number);
   const date = new Date(year, month - 1, day);
+  // JavaScript rolls invalid dates into the next month. Reject those rollovers.
   return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day ? date : null;
 }
 

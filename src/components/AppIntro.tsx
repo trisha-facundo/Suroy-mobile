@@ -69,6 +69,7 @@ export function AppIntro({ onComplete }: { onComplete: () => void }) {
   const [showPages, setShowPages] = useState(false);
   const [showSplash, setShowSplash] = useState(true);
   const [page, setPage] = useState(0);
+  // React tracks the accessible page. Shared values drive swipes and transitions on the UI thread.
   const width = useSharedValue(0);
   const position = useSharedValue(0);
   const selected = useSharedValue(0);
@@ -102,6 +103,7 @@ export function AppIntro({ onComplete }: { onComplete: () => void }) {
     }
 
     if (reduced) {
+      // Snap into place and briefly retain the lock to ignore repeated taps.
       position.set(next);
       position.set(withDelay(motion.reduced, withTiming(next, { duration: 0 }, (finished) => {
         if (finished) locked.set(false);
@@ -157,6 +159,7 @@ export function AppIntro({ onComplete }: { onComplete: () => void }) {
       'worklet';
       if (!dragging.get()) return;
       dragging.set(false);
+      // A quick flick can move the page even if the finger travels a short distance.
       const distance = event.translationX + event.velocityX * 0.13;
       const threshold = Math.min(width.get() * 0.25, 92);
       const direction = Math.abs(distance) > threshold ? -Math.sign(distance) : 0;
@@ -268,6 +271,7 @@ function AnimatedSplashLogo({ reduced, opacity, onReveal, onFinished }: {
   );
 }
 
+// Restart the entrance when a page becomes active so revisits animate consistently.
 function useEntrance(active: boolean, reduced: boolean, delay: number, duration: number) {
   const progress = useSharedValue(0);
 

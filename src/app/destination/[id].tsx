@@ -19,6 +19,14 @@ import { useFavorites } from '@/hooks/use-favorites';
 const tabs = ['Description', 'Information', 'Transportation'] as const;
 const unavailable = 'Not available';
 
+// Public destination information does not require a session.
+const transportation = [
+  ['Available transportation', unavailable],
+  ['Estimated fare', unavailable],
+  ['Estimated travel time', unavailable],
+  ['Boarding location', unavailable],
+];
+
 export default function DestinationDetailsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const destination = destinations.find((place) => place.id === id);
@@ -112,12 +120,8 @@ function DestinationInfoTabs({ destination }: { destination: Destination }) {
     ['Facilities', unavailable],
     ['Contact information', unavailable],
   ];
-  const transportation = [
-    ['Available transportation', unavailable],
-    ['Estimated fare', unavailable],
-    ['Estimated travel time', unavailable],
-    ['Boarding location', unavailable],
-  ];
+  const detailRows = activeTab === 'Information' ? information : transportation;
+
 
   return (
     <View>
@@ -137,7 +141,7 @@ function DestinationInfoTabs({ destination }: { destination: Destination }) {
         {activeTab === 'Description' ? (
           <Text style={styles.body}>{destination.description}</Text>
         ) : (
-          (activeTab === 'Information' ? information : transportation).map(([label, value]) => (
+          detailRows.map(([label, value]) => (
             <View key={label} style={styles.infoRow}>
               <Text style={typography.cardTitle}>{label}</Text>
               <Text style={styles.metadata}>{value}</Text>

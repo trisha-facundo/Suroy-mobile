@@ -44,6 +44,7 @@ export default function AppTabs() {
           })}
         </View>
       </View>
+      {/* Register every route here, including Explore, which has no visible tab. */}
       <TabList style={styles.routeList}>
         {tabs.map((tab) => (
           <TabTrigger key={tab.name} name={tab.name} href={tab.href} />
@@ -54,14 +55,14 @@ export default function AppTabs() {
   );
 }
 
-function TabLabel({ label, icon, selected = false }: {
+function TabLabel({ label, icon, selected }: {
   label: string;
   icon: SymbolViewProps['name'];
-  selected?: boolean;
+  selected: boolean;
 }) {
   return (
     <>
-      <View style={[styles.iconPill, selected && styles.selectedPill]}>
+      <View style={[styles.iconBackground, selected && { backgroundColor: colors.orange, borderRadius: 15 }]}>
         <SymbolView name={icon} size={21} tintColor={selected ? colors.card : colors.secondary} />
       </View>
       <Text style={[styles.label, selected && styles.selectedLabel]}>{label}</Text>
@@ -82,8 +83,7 @@ const styles = StyleSheet.create({
   },
   tabRow: { flexDirection: 'row', width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center' },
   tab: { flex: 1, minWidth: 0, minHeight: 48, alignItems: 'center', gap: 6 },
-  iconPill: { width: 46, height: 32, borderRadius: 18, justifyContent: 'center', alignItems: 'center' },
-  selectedPill: { backgroundColor: colors.orange },
+  iconBackground: { width: 46, height: 32, borderRadius: 18, justifyContent: 'center', alignItems: 'center' },
   label: { ...typography.caption, textAlign: 'center' },
   selectedLabel: { ...typography.action, color: colors.orange, fontSize: typography.caption.fontSize },
 });
