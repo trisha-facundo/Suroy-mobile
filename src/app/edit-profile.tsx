@@ -24,7 +24,13 @@ import {
 } from '@/constants/theme';
 import { useProfile } from '@/hooks/use-profile';
 
-export default function EditProfileScreen() {
+import { RequireSession } from '@/hooks/use-auth';
+
+export default function EditProfileScreenRoute() {
+  return <RequireSession href="/edit-profile"><EditProfileScreen /></RequireSession>;
+}
+
+function EditProfileScreen() {
   const { profile, updateName } = useProfile();
   const [name, setName] = useState(profile.fullName);
   const [saving, setSaving] = useState(false);

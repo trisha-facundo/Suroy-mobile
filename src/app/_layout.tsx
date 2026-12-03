@@ -6,6 +6,7 @@ import { Platform, StyleSheet, View } from 'react-native';
 
 
 import { AppIntro } from '@/components/AppIntro';
+import { AuthProvider } from '@/hooks/use-auth';
 import { FavoritesProvider } from '@/hooks/use-favorites';
 import { ProfileProvider } from '@/hooks/use-profile';
 import { useColorScheme } from '@/hooks/use-color-scheme';
@@ -37,14 +38,16 @@ export default function RootLayout() {
 
   return (
     <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <FavoritesProvider>
-        <ProfileProvider>
+      <AuthProvider>
+        <AccountProviders>
           <View style={styles.screen}>
             <View {...(Platform.OS === 'web' ? { inert: !introComplete } : {})}
               style={styles.screen} pointerEvents={introComplete ? 'auto' : 'none'}
               accessibilityElementsHidden={!introComplete} aria-hidden={!introComplete}>
               <Stack screenOptions={{ headerShown: false }}>
                 <Stack.Screen name="(tabs)" />
+                <Stack.Screen name="sign-in" options={{ animation: 'fade' }} />
+                <Stack.Screen name="sign-up" options={{ animation: 'fade' }} />
                 <Stack.Screen name="destination/[id]" />
                 <Stack.Screen name="new-trip" />
                 <Stack.Screen name="favorites" />
@@ -57,10 +60,18 @@ export default function RootLayout() {
             </View>
             {!introComplete && <AppIntro onComplete={completeIntro} />}
           </View>
-        </ProfileProvider>
-      </FavoritesProvider>
+        </AccountProviders>
+      </AuthProvider>
     </ThemeProvider>
   );
 }
 
 const styles = StyleSheet.create({ screen: { flex: 1 } });
+
+function AccountProviders({ children }: { children: React.ReactNode }) {
+  return (
+    <FavoritesProvider>
+      <ProfileProvider>{children}</ProfileProvider>
+    </FavoritesProvider>
+  );
+}

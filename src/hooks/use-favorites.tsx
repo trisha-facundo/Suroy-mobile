@@ -1,3 +1,4 @@
+import { useAuth } from './use-auth';
 import { createContext, useContext, useState, type PropsWithChildren } from 'react';
 
 type Favorites = {
@@ -8,10 +9,23 @@ type Favorites = {
 const FavoritesContext = createContext<Favorites | null>(null);
 
 export function FavoritesProvider({ children }: PropsWithChildren) {
-  const [favoriteIds, setFavoriteIds] = useState<string[]>([]);
+  const { session, requireSession } = useAuth();
+  const userId = session?.user.id;
+  const [favorites, setFavorites] = useState<{ userId: string; ids: string[] }>();
+  const favoriteIds = userId && userId === favorites?.userId ? favorites.ids : [];
+
+  if (favorites && favorites.userId !== userId) setFavorites(undefined);
 
   function toggleFavorite(id: string) {
-    setFavoriteIds((ids) => ids.includes(id) ? ids.filter((item) => item !== id) : [...ids, id]);
+    const removing = favoriteIds.includes(id);
+
+    requireSession(({ user }) => {
+      setFavorites((saved) => {
+        const ids = saved?.userId === user.id ? saved.ids : [];
+        if (removing) return { userId: user.id, ids: ids.filter((item) => item !== id) };
+        return { userId: user.id, ids: ids.includes(id) ? ids : [...ids, id] };
+      });
+    });
   }
 
   return <FavoritesContext.Provider value={{ favoriteIds, toggleFavorite }}>{children}</FavoritesContext.Provider>;

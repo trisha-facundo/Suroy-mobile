@@ -3,7 +3,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SymbolView } from 'expo-symbols';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
@@ -13,6 +13,7 @@ import {
   SuroyType as typography,
 } from '@/constants/theme';
 import { destinations, type Destination } from '@/data/destinations';
+import { useAuth } from '@/hooks/use-auth';
 import { useFavorites } from '@/hooks/use-favorites';
 
 const tabs = ['Description', 'Information', 'Transportation'] as const;
@@ -63,7 +64,7 @@ function DestinationDetails({ destination }: { destination: Destination }) {
               <Text style={styles.metadata}>{destination.category} | {destination.location}</Text>
             </View>
             <DestinationInfoTabs destination={destination} />
-            <DestinationActionButtons />
+            <DestinationActionButtons destination={destination} />
           </View>
         </SafeAreaView>
       </ScrollView>
@@ -148,10 +149,17 @@ function DestinationInfoTabs({ destination }: { destination: Destination }) {
   );
 }
 
-function DestinationActionButtons() {
+function DestinationActionButtons({ destination }: { destination: Destination }) {
+  const { requireSession } = useAuth();
+
+  function addToTrip() {
+    requireSession(() => {
+      Alert.alert('Add to trip', `Saved trip selection for ${destination.name} is unavailable in this build.`);
+    });
+  }
   return (
     <View style={styles.actions}>
-      <Pressable disabled accessibilityRole="button" style={[SuroyPrimaryButton.container, styles.action]}>
+      <Pressable onPress={addToTrip} accessibilityRole="button" style={[SuroyPrimaryButton.container, styles.action]}>
         <Text style={styles.primaryLabel}>Add to trip</Text>
       </Pressable>
       <Pressable disabled accessibilityRole="button" style={[styles.action, styles.outline]}>

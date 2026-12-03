@@ -1,10 +1,11 @@
-import { Link } from 'expo-router';
+import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
-import { Fragment } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Fragment, useState } from 'react';
+import { Alert, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { LogoutConfirmationModal } from '@/components/LogoutConfirmationModal';
 import { MainScreenBackground } from '@/components/MainScreenBackground';
 import { suroyVisuals } from '@/constants/suroy-visuals';
 import {
@@ -14,6 +15,7 @@ import {
   SuroyType as typography,
 } from '@/constants/theme';
 import { useFavorites } from '@/hooks/use-favorites';
+import { useAuth } from '@/hooks/use-auth';
 import { useProfile } from '@/hooks/use-profile';
 
 
@@ -55,7 +57,7 @@ const profileSections: { title: string; items: ProfileMenuEntry[] }[] = [
     items: [
       {
         title: 'Location Permission',
-        subtitle: 'On — tap to manage in device setting',
+        subtitle: 'Manage in device settings',
         icon: { ios: 'mappin.circle', android: 'location_on', web: 'location_on' },
       },
     ],
@@ -80,6 +82,8 @@ const profileSections: { title: string; items: ProfileMenuEntry[] }[] = [
 
 export default function ProfileScreen() {
   const { favoriteIds } = useFavorites();
+  const { session, signOut } = useAuth();
+  const [confirmingLogout, setConfirmingLogout] = useState(false);
 
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>
@@ -88,14 +92,17 @@ export default function ProfileScreen() {
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.header}>
           <Text accessibilityRole="header" style={[styles.title, suroyVisuals.title]}>Profile</Text>
-          <Pressable disabled accessibilityRole="button" style={[SuroyPrimaryButton.container, suroyVisuals.button, styles.logout]}>
-            <SymbolView
+          <Pressable onPress={() => {
+            if (session) setConfirmingLogout(true);
+            else router.navigate('/sign-in');
+          }} accessibilityRole="button" style={[SuroyPrimaryButton.container, suroyVisuals.button, styles.logout]}>
+            {session && <SymbolView
               name={{ ios: 'rectangle.portrait.and.arrow.right', android: 'logout', web: 'logout' }}
               size={16}
               tintColor={colors.card}
               accessible={false}
-            />
-            <Text style={SuroyPrimaryButton.label}>Logout</Text>
+            />}
+            <Text style={SuroyPrimaryButton.label}>{session ? 'Logout' : 'Sign In'}</Text>
           </Pressable>
         </View>
         <ProfileCard />
@@ -108,7 +115,7 @@ export default function ProfileScreen() {
                   {index > 0 && <View style={styles.divider} />}
                   <ProfileMenuItem
                     {...item}
-                    subtitle={item.title === 'Favorites' ? `${favoriteIds.length} saved places` : item.subtitle}
+                    subtitle={session && item.title === 'Favorites' ? `${favoriteIds.length} saved places` : item.subtitle}
                   />
                 </Fragment>
               ))}
@@ -116,29 +123,61 @@ export default function ProfileScreen() {
           </View>
         ))}
       </ScrollView>
+      {confirmingLogout && (
+        <LogoutConfirmationModal
+          onCancel={() => setConfirmingLogout(false)}
+          onLogout={signOut}
+          onLoggedOut={() => {
+            setConfirmingLogout(false);
+            router.dismissTo('/');
+          }}
+        />
+      )}
     </SafeAreaView>
   );
 }
 
 function ProfileCard() {
   const { profile } = useProfile();
+  const { session } = useAuth();
   return (
     <View style={[styles.profileCard, suroyVisuals.container]}>
       <View style={styles.avatar}>
         <Text style={styles.initials}>{profile.initials}</Text>
       </View>
       <Text style={styles.name}>{profile.fullName}</Text>
-      <Text style={styles.email}>{profile.email}</Text>
-      <View style={styles.roleBadge}>
+      {session && <Text style={styles.email}>{profile.email}</Text>}
+      {session && <View style={styles.roleBadge}>
         <Text style={styles.role}>{profile.role}</Text>
-      </View>
+      </View>}
     </View>
   );
 }
 
 function ProfileMenuItem({ title, subtitle, icon, href }: ProfileMenuEntry) {
-  const row = (
-    <Pressable disabled={!href} accessibilityRole={href ? 'link' : 'button'} style={styles.menuItem}>
+  const { requireSession } = useAuth();
+  const isLocationPermission = title === 'Location Permission';
+  function open() {
+    if (isLocationPermission) {
+      if (Platform.OS === 'web') {
+        Alert.alert('Location Permission', 'Manage location access in your browser?s site settings.');
+      } else {
+        void Linking.openSettings().catch(() => {
+          Alert.alert('Location Permission', 'Open your device settings to manage location access.');
+        });
+      }
+      return;
+    }
+    if (!href) return;
+    if (href === '/favorites' || href === '/edit-profile' || href === '/change-password') {
+      requireSession(() => router.push(href));
+    } else {
+      router.push(href);
+    }
+  }
+
+  return (
+    <Pressable onPress={open} disabled={!href && !isLocationPermission} accessibilityRole={href ? 'link' : 'button'} style={styles.menuItem}>
       <View style={styles.menuIcon}>
         <SymbolView name={icon} size={20} tintColor={terracotta} accessible={false} />
       </View>
@@ -155,7 +194,6 @@ function ProfileMenuItem({ title, subtitle, icon, href }: ProfileMenuEntry) {
     </Pressable>
   );
 
-  return href ? <Link href={href} asChild>{row}</Link> : row;
 }
 
 const styles = StyleSheet.create({

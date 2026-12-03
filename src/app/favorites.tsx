@@ -15,7 +15,13 @@ import {
 import { destinations, type Destination } from '@/data/destinations';
 import { useFavorites } from '@/hooks/use-favorites';
 
-export default function FavoritesScreen() {
+import { RequireSession } from '@/hooks/use-auth';
+
+export default function FavoritesScreenRoute() {
+  return <RequireSession href="/favorites"><FavoritesScreen /></RequireSession>;
+}
+
+function FavoritesScreen() {
   const { favoriteIds } = useFavorites();
   const favorites = destinations.filter(({ id }) => favoriteIds.includes(id));
   const count = favorites.length;

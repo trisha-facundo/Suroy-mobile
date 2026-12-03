@@ -25,11 +25,18 @@ import {
 } from '@/constants/theme';
 import { featuredDestination, popularPlaces, type Destination } from '@/data/destinations';
 
+import { RequireSession, useAuth } from '@/hooks/use-auth';
+
 const places = [popularPlaces[0], featuredDestination, ...popularPlaces.slice(1)];
 const entranceFee = 40;
 const dateFormat = new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium' });
 
-export default function NewTripScreen() {
+export default function NewTripScreenRoute() {
+  return <RequireSession href="/new-trip"><NewTripScreen /></RequireSession>;
+}
+
+function NewTripScreen() {
+  const { requireSession } = useAuth();
   const [name, setName] = useState('');
   const [date, setDate] = useState<Date | null>(null);
   const [query, setQuery] = useState('');
@@ -127,7 +134,7 @@ export default function NewTripScreen() {
               )}
               <Pressable
                 accessibilityRole="button"
-                onPress={() => { Keyboard.dismiss(); setShowPreview(true); }}
+                onPress={() => requireSession(() => { Keyboard.dismiss(); setShowPreview(true); })}
                 style={[SuroyPrimaryButton.container, styles.create]}>
                 <Text style={styles.createLabel}>Create trip</Text>
               </Pressable>

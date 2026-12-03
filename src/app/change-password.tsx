@@ -12,7 +12,13 @@ import {
   SuroyColors as colors, SuroyLayout as layout, SuroyPrimaryButton, SuroyType as typography,
 } from '@/constants/theme';
 
-export default function ChangePasswordScreen() {
+import { RequireSession } from '@/hooks/use-auth';
+
+export default function ChangePasswordScreenRoute() {
+  return <RequireSession href="/change-password"><ChangePasswordScreen /></RequireSession>;
+}
+
+function ChangePasswordScreen() {
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
   const [confirmation, setConfirmation] = useState('');
