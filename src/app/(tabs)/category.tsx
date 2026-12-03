@@ -7,6 +7,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { FavoriteButton } from '@/components/FavoriteButton';
 import { BudgetModal } from '@/components/BudgetModal';
+import { MainScreenBackground } from '@/components/MainScreenBackground';
+import { suroyVisuals } from '@/constants/suroy-visuals';
 import { SuroyColors as colors, SuroyLayout as layout, SuroyPrimaryButton, SuroyType as typography } from '@/constants/theme';
 import { destinations, type Destination } from '@/data/destinations';
 
@@ -20,6 +22,7 @@ export default function CategoryScreen() {
 
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>
+      <MainScreenBackground />
       <StatusBar style="dark" />
       <FlatList
         style={styles.list}
@@ -51,8 +54,8 @@ function CategoryHeader({ onBudgetPress }: { onBudgetPress: () => void }) {
   return (
     <View style={styles.header}>
       <View style={styles.titleRow}>
-        <Text accessibilityRole="header" style={styles.title}>Categories</Text>
-        <Pressable onPress={onBudgetPress} accessibilityRole="button" style={styles.budget}>
+        <Text accessibilityRole="header" style={[styles.title, suroyVisuals.title]}>Categories</Text>
+        <Pressable onPress={onBudgetPress} accessibilityRole="button" style={[styles.budget, suroyVisuals.button]}>
           <Text style={styles.budgetText}>+ Budget</Text>
         </Pressable>
       </View>
@@ -61,7 +64,7 @@ function CategoryHeader({ onBudgetPress }: { onBudgetPress: () => void }) {
         placeholder="Search"
         placeholderTextColor={colors.secondary}
         returnKeyType="search"
-        style={styles.search}
+        style={[styles.search, suroyVisuals.glass]}
       />
       <ScrollView
         horizontal
@@ -82,7 +85,7 @@ function CategoryFilter({ label, selected }: { label: string; selected: boolean 
       disabled
       accessibilityRole="button"
       accessibilityState={{ selected }}
-      style={[styles.filter, selected && styles.selectedFilter]}>
+      style={[styles.filter, suroyVisuals.button, selected && styles.selectedFilter]}>
       <Text style={[styles.filterText, selected && styles.selectedFilterText]}>{label}</Text>
     </Pressable>
   );
@@ -90,7 +93,7 @@ function CategoryFilter({ label, selected }: { label: string; selected: boolean 
 
 function DestinationGridCard({ destination }: { destination: Destination }) {
   return (
-    <View style={styles.card}>
+    <View style={[styles.card, suroyVisuals.container]}>
       <Link href={{ pathname: '/destination/[id]', params: { id: destination.id } }} asChild>
         <Pressable>
           <Image source={destination.image} contentFit="cover" style={styles.image} />
@@ -121,10 +124,9 @@ const styles = StyleSheet.create({
     paddingVertical: 11,
     paddingHorizontal: 16,
     borderRadius: layout.cardRadius,
-    backgroundColor: colors.card,
     ...typography.body,
   },
-  filters: { gap: 10, flexGrow: 1 },
+  filters: { gap: 10, flexGrow: 1, paddingBottom: 2 },
   filter: {
     flexGrow: 1,
     justifyContent: 'center',

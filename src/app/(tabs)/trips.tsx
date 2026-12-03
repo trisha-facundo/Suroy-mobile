@@ -3,6 +3,8 @@ import { StatusBar } from 'expo-status-bar';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { MainScreenBackground } from '@/components/MainScreenBackground';
+import { suroyVisuals } from '@/constants/suroy-visuals';
 import {
   SuroyColors as colors,
   SuroyLayout as layout,
@@ -20,18 +22,19 @@ const peach = '#F9EFE7';
 export default function TripsScreen() {
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>
+      <MainScreenBackground />
       <StatusBar style="dark" />
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.header}>
           <View style={styles.titleRow}>
-            <Text accessibilityRole="header" style={styles.title}>Trips</Text>
+            <Text accessibilityRole="header" style={[styles.title, suroyVisuals.title]}>Trips</Text>
             <Link href="/new-trip" push asChild>
-              <Pressable accessibilityRole="button" style={SuroyPrimaryButton.container}>
+              <Pressable accessibilityRole="button" style={StyleSheet.flatten([SuroyPrimaryButton.container, suroyVisuals.button])}>
                 <Text style={SuroyPrimaryButton.label}>+ New Trip</Text>
               </Pressable>
             </Link>
           </View>
-          <Text style={styles.mutedBody}>Plan your next adventure!</Text>
+          <Text style={[styles.mutedBody, suroyVisuals.title]}>Plan your next adventure!</Text>
         </View>
         <View style={styles.tripList}>
           <Text accessibilityRole="header" style={styles.sectionTitle}>Your trips</Text>
@@ -46,7 +49,7 @@ type TripCardProps = Omit<(typeof mockTrips)[number], 'id'>;
 
 function TripCard({ number, name, date, places }: TripCardProps) {
   return (
-    <View style={styles.card}>
+    <View style={[styles.card, suroyVisuals.container]}>
       <View style={styles.tripSummary}>
         <View style={styles.numberBadge}>
           <Text style={styles.numberText}>{number}</Text>
@@ -58,10 +61,10 @@ function TripCard({ number, name, date, places }: TripCardProps) {
       </View>
       <View style={styles.divider} />
       <View style={styles.actions}>
-        <Pressable disabled accessibilityRole="button" style={[styles.action, styles.edit]}>
+        <Pressable disabled accessibilityRole="button" style={[styles.action, suroyVisuals.button, styles.edit]}>
           <Text style={styles.editText}>Edit</Text>
         </Pressable>
-        <Pressable disabled accessibilityRole="button" style={[styles.action, styles.delete]}>
+        <Pressable disabled accessibilityRole="button" style={[styles.action, suroyVisuals.button, styles.delete]}>
           <Text style={styles.deleteText}>Delete</Text>
         </Pressable>
       </View>

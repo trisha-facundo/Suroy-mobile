@@ -5,6 +5,8 @@ import { Fragment } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { MainScreenBackground } from '@/components/MainScreenBackground';
+import { suroyVisuals } from '@/constants/suroy-visuals';
 import {
   SuroyColors as colors,
   SuroyLayout as layout,
@@ -81,11 +83,12 @@ export default function ProfileScreen() {
 
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>
+      <MainScreenBackground />
       <StatusBar style="dark" />
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.header}>
-          <Text accessibilityRole="header" style={styles.title}>Profile</Text>
-          <Pressable disabled accessibilityRole="button" style={[SuroyPrimaryButton.container, styles.logout]}>
+          <Text accessibilityRole="header" style={[styles.title, suroyVisuals.title]}>Profile</Text>
+          <Pressable disabled accessibilityRole="button" style={[SuroyPrimaryButton.container, suroyVisuals.button, styles.logout]}>
             <SymbolView
               name={{ ios: 'rectangle.portrait.and.arrow.right', android: 'logout', web: 'logout' }}
               size={16}
@@ -99,7 +102,7 @@ export default function ProfileScreen() {
         {profileSections.map((section) => (
           <View key={section.title} style={styles.section}>
             <Text accessibilityRole="header" style={styles.sectionTitle}>{section.title}</Text>
-            <View style={styles.menu}>
+            <View style={[styles.menu, suroyVisuals.container]}>
               {section.items.map((item, index) => (
                 <Fragment key={item.title}>
                   {index > 0 && <View style={styles.divider} />}
@@ -120,7 +123,7 @@ export default function ProfileScreen() {
 function ProfileCard() {
   const { profile } = useProfile();
   return (
-    <View style={styles.profileCard}>
+    <View style={[styles.profileCard, suroyVisuals.container]}>
       <View style={styles.avatar}>
         <Text style={styles.initials}>{profile.initials}</Text>
       </View>

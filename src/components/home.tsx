@@ -7,6 +7,8 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { FavoriteButton } from '@/components/FavoriteButton';
+import { MainScreenBackground } from '@/components/MainScreenBackground';
+import { suroyVisuals } from '@/constants/suroy-visuals';
 import { SuroyColors as colors } from '@/constants/theme';
 import { featuredDestination, popularPlaces, type Destination } from '@/data/destinations';
 
@@ -34,6 +36,7 @@ export default function Home() {
 
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>
+      <MainScreenBackground />
       <StatusBar style="dark" />
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         <View style={styles.content}>
@@ -50,7 +53,7 @@ export default function Home() {
             </View>
           </View>
           <View style={styles.section}>
-            <Text accessibilityRole="header" style={styles.sectionTitle}>Categories</Text>
+            <Text accessibilityRole="header" style={[styles.sectionTitle, suroyVisuals.title]}>Categories</Text>
             <ScrollView
               horizontal
               onLayout={({ nativeEvent }) => setContentWidth(nativeEvent.layout.width)}
@@ -62,7 +65,7 @@ export default function Home() {
             </ScrollView>
           </View>
           <View style={styles.section}>
-            <Text accessibilityRole="header" style={styles.sectionTitle}>Popular Places</Text>
+            <Text accessibilityRole="header" style={[styles.sectionTitle, suroyVisuals.title]}>Popular Places</Text>
             {popularPlaces.map((place) => (
               <PopularPlaceCard key={place.id} place={place} />
             ))}
@@ -76,8 +79,8 @@ export default function Home() {
 function HomeHeader() {
   return (
     <View style={styles.header}>
-      <Text style={styles.greeting}>Madayaw nga Adlaw, User!</Text>
-      <Text accessibilityRole="header" style={styles.heading}>Where do you want to go?</Text>
+      <Text style={[styles.greeting, suroyVisuals.title]}>Madayaw nga Adlaw, User!</Text>
+      <Text accessibilityRole="header" style={[styles.heading, suroyVisuals.title]}>Where do you want to go?</Text>
     </View>
   );
 }
@@ -85,12 +88,12 @@ function HomeHeader() {
 function FeaturedDestinationCard() {
   return (
     <Link href={{ pathname: '/destination/[id]', params: { id: featuredDestination.id } }} asChild>
-      <Pressable style={styles.featuredCard}>
+      <Pressable style={StyleSheet.flatten([styles.featuredCard, suroyVisuals.glass, suroyVisuals.container])}>
         <Image source={featuredDestination.image} contentFit="cover" style={styles.featuredImage} />
         <View style={styles.featuredText}>
           <Text style={styles.featuredTitle}>{featuredDestination.name}</Text>
           <Text style={styles.description}>{featuredDestination.description}</Text>
-          <View style={styles.details}>
+          <View style={[styles.details, suroyVisuals.button]}>
             <Text style={styles.buttonText}>Details</Text>
             <SymbolView name={{ ios: 'arrow.right', android: 'arrow_forward', web: 'arrow_forward' }}
               size={17} tintColor={colors.text} />
@@ -106,7 +109,7 @@ function CategoryCard({ category, width }: { category: (typeof categories)[numbe
     <View
       accessible
       accessibilityState={{ selected: category.selected ?? false }}
-      style={[styles.categoryCard, { width }, category.selected && styles.selectedCategory]}>
+      style={[styles.categoryCard, suroyVisuals.container, { width }, category.selected && styles.selectedCategory]}>
       <Image source={category.image} contentFit="cover" style={styles.categoryImage} />
       <View style={styles.categoryCaption}>
         <Text style={[styles.categoryLabel, category.selected && styles.selectedCategoryLabel]}>
@@ -121,7 +124,7 @@ function PopularPlaceCard({ place }: { place: Destination }) {
   return (
     <View>
       <Link href={{ pathname: '/destination/[id]', params: { id: place.id } }} asChild>
-        <Pressable style={styles.popularCard}>
+        <Pressable style={StyleSheet.flatten([styles.popularCard, suroyVisuals.container])}>
           <Image source={place.image} contentFit="cover" style={styles.popularImage} />
           <View style={styles.popularText}>
             <View style={styles.placeHeader}>
@@ -162,7 +165,6 @@ const styles = StyleSheet.create({
     gap: 14,
     padding: 14,
     borderRadius: 22,
-    backgroundColor: colors.card,
     minHeight: 194,
   },
   featuredImage: { width: '32%', borderRadius: 12, backgroundColor: colors.background },
@@ -185,7 +187,7 @@ const styles = StyleSheet.create({
   activeDot: { width: 22, backgroundColor: colors.orange },
   section: { gap: 12 },
   sectionTitle: { color: colors.text, fontFamily: 'Montserrat-Bold', fontSize: 18, marginBottom: 3 },
-  categories: { gap: categoryGap },
+  categories: { gap: categoryGap, paddingBottom: 2 },
   categoryCard: { padding: 5, borderRadius: 16, backgroundColor: colors.card },
   selectedCategory: { backgroundColor: colors.olive },
   categoryImage: { width: '100%', aspectRatio: 1, borderRadius: 11, backgroundColor: colors.background },

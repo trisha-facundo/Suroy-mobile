@@ -4,6 +4,7 @@ import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import { StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { suroyVisuals } from '@/constants/suroy-visuals';
 import { SuroyColors as colors, SuroyLayout as layout, SuroyType as typography } from '@/constants/theme';
 
 const tabs = [
@@ -21,7 +22,7 @@ export default function AppTabs() {
   return (
     <Tabs style={styles.tabs}>
       <TabSlot style={styles.slot} />
-      <View style={[styles.bar, {
+      <View style={[styles.bar, suroyVisuals.container, {
         paddingBottom: Math.max(bottom, 12),
         paddingLeft: Math.max(left, 8),
         paddingRight: Math.max(right, 8),
