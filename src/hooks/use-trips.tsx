@@ -1,4 +1,9 @@
-﻿import { createContext, useContext, useState, type PropsWithChildren } from 'react';
+import { createContext, useContext, useState, type PropsWithChildren } from 'react';
+
+import { demoTrips } from '@/data/demo-trips';
+
+import { useAuth } from './use-auth';
+import { isDemoCatalog } from './use-destination-catalog';
 
 export type Trip = {
   id: string;
@@ -18,20 +23,23 @@ const TripContext = createContext<TripContextValue | null>(null);
 
 // Local trip data keeps the existing UI usable until persistent trip storage is connected.
 export function TripProvider({ children }: PropsWithChildren) {
-  const [trips, setTrips] = useState<Trip[]>([
-    { id: '1', name: 'Trip Name', date: 'Date', budget: 200, destinationIds: ['waterfall', 'mount-megatong'] },
-    { id: '2', name: 'Trip Name', date: 'Date', budget: 200, destinationIds: ['beach', 'forest'] },
-  ]);
+  const { session } = useAuth();
+  const userId = session?.user.id;
+  const [state, setState] = useState<{ userId?: string; trips: Trip[] }>({ trips: [] });
+  const trips = state.userId === userId ? state.trips : userId && isDemoCatalog ? demoTrips : [];
+  if (state.userId !== userId) setState({ userId, trips });
 
   function updateTrip(updatedTrip: Trip) {
-    setTrips((currentTrips) => currentTrips.map((trip) =>
-      trip.id === updatedTrip.id ? updatedTrip : trip
-    ));
+    setState((current) => current.userId === userId && userId
+      ? { userId, trips: current.trips.map((trip) => trip.id === updatedTrip.id ? updatedTrip : trip) }
+      : current);
   }
 
   // Remove a trip from the current app state after the user confirms deletion.
   function removeTrip(tripId: string) {
-    setTrips((currentTrips) => currentTrips.filter((trip) => trip.id !== tripId));
+    setState((current) => current.userId === userId && userId
+      ? { userId, trips: current.trips.filter((trip) => trip.id !== tripId) }
+      : current);
   }
 
   return <TripContext.Provider value={{ trips, updateTrip, removeTrip }}>{children}</TripContext.Provider>;

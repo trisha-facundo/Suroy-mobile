@@ -1,67 +1,47 @@
 import type { ImageSource } from 'expo-image';
 
+export type TransportationOption = {
+  type?: string;
+  fareMin?: number;
+  fareMax?: number;
+  minutes?: number;
+  boardingLocation?: string;
+};
+
 export type Destination = {
   id: string;
   name: string;
   category: string;
   location: string;
   description: string;
-  image: ImageSource | number;
+  image?: ImageSource | number;
   activity?: string;
   entranceFee?: number;
+  tripEntranceFee?: number;
+  operatingHours?: string;
+  facilities?: string;
+  contactInformation?: string;
+  transportation?: readonly TransportationOption[];
 };
 
-export const destinations: Destination[] = [
-  {
-    id: 'waterfall',
-    name: 'Waterfall Trail',
-    category: 'Nature',
-    location: 'Sample location',
-    description: 'A sample nature stop with a forest trail and a view of the falls.',
-    image: require('@/assets/images/home/waterfall.jpg'),
-  },
-  {
-    id: 'mount-megatong',
-    name: 'Mount Megatong',
-    category: 'Adventure',
-    location: 'Sitio Talos, Brgy. San Jose',
-    description: 'Mount Megatong is considered a moderate hike that covers 6.1 mi, with an elevation gain of 1,633 ft. It takes about 3.5\u20134 hr to complete.',
-    image: require('@/assets/images/home/mountain.jpg'),
-    activity: 'Hiking',
-  },
-  {
-    id: 'beach',
-    name: 'Coastal Retreat',
-    category: 'Resorts',
-    location: 'Sample location',
-    description: 'A sample shoreline stop for taking in the sea views.',
-    image: require('@/assets/images/home/beach.jpg'),
-  },
-  {
-    id: 'forest',
-    name: 'Forest Walk',
-    category: 'Nature',
-    location: 'Sample location',
-    description: 'A sample woodland stop with shaded paths and trees.',
-    image: require('@/assets/images/home/forest.jpg'),
-  },
-  {
-    id: 'lake',
-    name: 'Lakeside View',
-    category: 'Nature',
-    location: 'Sample location',
-    description: 'A sample lookout with a view across the lake.',
-    image: require('@/assets/images/category/lake.jpg'),
-  },
-  {
-    id: 'valley',
-    name: 'Valley Overlook',
-    category: 'Adventure',
-    location: 'Sample location',
-    description: 'A sample viewpoint overlooking the valley and surrounding hills.',
-    image: require('@/assets/images/category/valley.jpg'),
-  },
-];
+export type DestinationCatalog = {
+  destinations: readonly Destination[];
+  featuredDestination?: Destination;
+  popularPlaces: readonly Destination[];
+  tripPlaces: readonly Destination[];
+};
 
-export const featuredDestination = destinations[1];
-export const popularPlaces = destinations.filter(({ id }) => ['waterfall', 'beach', 'forest'].includes(id));
+export const unavailable = 'Not available';
+
+const peso = '\u20B1';
+
+export function formatEntranceFee(amount: number | undefined) {
+  return amount === undefined ? unavailable : `${peso}${amount}/person`;
+}
+
+export function formatFare({ fareMin, fareMax }: TransportationOption) {
+  if (fareMin === undefined && fareMax === undefined) return unavailable;
+  if (fareMin === undefined) return `Up to ${peso}${fareMax}`;
+  if (fareMax !== undefined && fareMax !== fareMin) return `${peso}${fareMin}–${peso}${fareMax}`;
+  return `${peso}${fareMin}`;
+}

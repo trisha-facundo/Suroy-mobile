@@ -3,7 +3,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SymbolView } from 'expo-symbols';
 import { useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
@@ -12,30 +12,25 @@ import {
   SuroyPrimaryButton,
   SuroyType as typography,
 } from '@/constants/theme';
-import { destinations, type Destination } from '@/data/destinations';
+import { formatEntranceFee, formatFare, unavailable, type Destination } from '@/data/destinations';
 import { useAuth } from '@/hooks/use-auth';
+import { useDestinationCatalog } from '@/hooks/use-destination-catalog';
 import { useFavorites } from '@/hooks/use-favorites';
 
 const tabs = ['Description', 'Information', 'Transportation'] as const;
-const unavailable = 'Not available';
-
-// Public destination information does not require a session.
-const transportation = [
-  ['Available transportation', unavailable],
-  ['Estimated fare', unavailable],
-  ['Estimated travel time', unavailable],
-  ['Boarding location', unavailable],
-];
 
 export default function DestinationDetailsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const { catalog: { destinations }, status } = useDestinationCatalog();
   const destination = destinations.find((place) => place.id === id);
 
   if (!destination) {
     return (
       <SafeAreaView style={styles.screen}>
         <View style={styles.missing}>
-          <Text accessibilityRole="header" style={typography.sectionTitle}>Destination unavailable</Text>
+          {status === 'loading' ? <ActivityIndicator color={colors.orange} /> : (
+            <Text accessibilityRole="header" style={typography.sectionTitle}>Destination unavailable</Text>
+          )}
           <Pressable accessibilityRole="button" onPress={goBack} style={SuroyPrimaryButton.container}>
             <Text style={SuroyPrimaryButton.label}>Go back</Text>
           </Pressable>
@@ -114,11 +109,18 @@ function DestinationHero({ destination, height }: { destination: Destination; he
 function DestinationInfoTabs({ destination }: { destination: Destination }) {
   const [activeTab, setActiveTab] = useState<(typeof tabs)[number]>('Description');
   const information = [
-    ['Entrance fee', unavailable],
-    ['Opening hours', unavailable],
+    ['Entrance fee', formatEntranceFee(destination.entranceFee)],
+    ['Opening hours', destination.operatingHours ?? unavailable],
     ['Activities', destination.activity ?? unavailable],
-    ['Facilities', unavailable],
-    ['Contact information', unavailable],
+    ['Facilities', destination.facilities ?? unavailable],
+    ['Contact information', destination.contactInformation ?? unavailable],
+  ];
+  const routes = destination.transportation ?? [];
+  const transportation = [
+    ['Available transportation', routes.map(({ type }) => type ?? unavailable).join('\n') || unavailable],
+    ['Estimated fare', routes.map(formatFare).join('\n') || unavailable],
+    ['Estimated travel time', routes.map(({ minutes }) => minutes === undefined ? unavailable : `${minutes} min`).join('\n') || unavailable],
+    ['Boarding location', routes.map(({ boardingLocation }) => boardingLocation ?? unavailable).join('\n') || unavailable],
   ];
   const detailRows = activeTab === 'Information' ? information : transportation;
 

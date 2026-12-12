@@ -10,13 +10,15 @@ import { BudgetModal } from '@/components/BudgetModal';
 import { MainScreenBackground } from '@/components/MainScreenBackground';
 import { suroyVisuals } from '@/constants/suroy-visuals';
 import { SuroyColors as colors, SuroyLayout as layout, SuroyPrimaryButton, SuroyType as typography } from '@/constants/theme';
-import { destinations, type Destination } from '@/data/destinations';
+import type { Destination } from '@/data/destinations';
+import { useDestinationCatalog } from '@/hooks/use-destination-catalog';
 
 const filters = ['All', 'Adventure', 'Nature', 'Culture'] as const;
 const gap = 12;
 
 // Show the destination grid and keep the last saved budget for the open screen.
 export default function CategoryScreen() {
+  const { catalog: { destinations } } = useDestinationCatalog();
   const [budget, setBudget] = useState({ amount: 200, people: 1 });
   const [budgetVisible, setBudgetVisible] = useState(false);
 

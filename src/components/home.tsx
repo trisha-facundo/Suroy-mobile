@@ -10,7 +10,8 @@ import { FavoriteButton } from '@/components/FavoriteButton';
 import { MainScreenBackground } from '@/components/MainScreenBackground';
 import { suroyVisuals } from '@/constants/suroy-visuals';
 import { SuroyColors as colors } from '@/constants/theme';
-import { featuredDestination, popularPlaces, type Destination } from '@/data/destinations';
+import type { Destination } from '@/data/destinations';
+import { useDestinationCatalog } from '@/hooks/use-destination-catalog';
 
 const gutter = 24;
 const categoryGap = 8;
@@ -31,6 +32,7 @@ const categories = [
 ];
 
 export default function Home() {
+  const { catalog: { featuredDestination, popularPlaces } } = useDestinationCatalog();
   const [contentWidth, setContentWidth] = useState(0);
   // Keep cards legible on narrow screens. The horizontal list can scroll when they do not fit.
   const totalCategoryGaps = (categories.length - 1) * categoryGap;
@@ -43,8 +45,8 @@ export default function Home() {
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         <View style={styles.content}>
           <HomeHeader />
-          <View>
-            <FeaturedDestinationCard />
+          {featuredDestination && <View>
+            <FeaturedDestinationCard featuredDestination={featuredDestination} />
             <View
               accessible
               accessibilityLabel="Featured destination 1 of 3"
@@ -53,7 +55,7 @@ export default function Home() {
               <View style={styles.dot} />
               <View style={styles.dot} />
             </View>
-          </View>
+          </View>}
           <View style={styles.section}>
             <Text accessibilityRole="header" style={[styles.sectionTitle, suroyVisuals.title]}>Categories</Text>
             <ScrollView
@@ -87,7 +89,7 @@ function HomeHeader() {
   );
 }
 
-function FeaturedDestinationCard() {
+function FeaturedDestinationCard({ featuredDestination }: { featuredDestination: Destination }) {
   return (
     <Link href={{ pathname: '/destination/[id]', params: { id: featuredDestination.id } }} asChild>
       <Pressable style={StyleSheet.flatten([styles.featuredCard, suroyVisuals.glass, suroyVisuals.container])}>

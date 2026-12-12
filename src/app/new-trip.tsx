@@ -23,14 +23,14 @@ import {
   SuroyPrimaryButton,
   SuroyType as typography,
 } from '@/constants/theme';
-import { featuredDestination, popularPlaces, type Destination } from '@/data/destinations';
+import { formatEntranceFee, type Destination } from '@/data/destinations';
 import { useAuth } from '@/hooks/use-auth';
+import { useDestinationCatalog } from '@/hooks/use-destination-catalog';
 
-const places = [popularPlaces[0], featuredDestination, ...popularPlaces.slice(1)];
-const entranceFee = 40;
 const dateFormat = new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium' });
 
 export default function NewTripScreen() {
+  const { catalog: { tripPlaces: places }, status } = useDestinationCatalog();
   const { requireSession } = useAuth();
   const [name, setName] = useState('');
   const [date, setDate] = useState<Date | null>(null);
@@ -135,7 +135,7 @@ export default function NewTripScreen() {
                     onToggle={() => togglePlace(place.id)}
                   />
                 ))}
-                {matchingPlaces.length === 0 && <Text style={styles.muted}>No matching places.</Text>}
+                {status !== 'loading' && matchingPlaces.length === 0 && <Text style={styles.muted}>No matching places.</Text>}
               </View>
 
               {showPreview && (
@@ -270,7 +270,7 @@ function PlaceCard({ place, selected, onToggle }: { place: Destination; selected
             size={13} tintColor={colors.secondary} accessible={false} />
           <Text style={styles.locationText}>{place.location}</Text>
         </View>
-        <Text style={styles.fee}>{'\u20B1'}{entranceFee}/person</Text>
+        <Text style={styles.fee}>{formatEntranceFee(place.tripEntranceFee)}</Text>
       </View>
       <Pressable
         accessibilityRole="button"

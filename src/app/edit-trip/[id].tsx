@@ -9,7 +9,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import ExpoDatePicker from '@expo/ui/community/datetime-picker';
 import { suroyVisuals } from '@/constants/suroy-visuals';
 import { SuroyColors as colors, SuroyLayout as layout, SuroyPrimaryButton, SuroyType as type } from '@/constants/theme';
-import { destinations } from '@/data/destinations';
+import { formatEntranceFee, type Destination } from '@/data/destinations';
+import { useDestinationCatalog } from '@/hooks/use-destination-catalog';
 import { useTrips, type Trip } from '@/hooks/use-trips';
 
 export default function EditTripScreen() {
@@ -21,6 +22,7 @@ export default function EditTripScreen() {
 }
 
 function EditTripForm({ trip, onSave }: { trip: Trip; onSave: (trip: Trip) => void }) {
+  const { catalog: { destinations } } = useDestinationCatalog();
   const [name, setName] = useState(trip.name);
   const [date, setDate] = useState(trip.date);
   const [budget, setBudget] = useState(String(trip.budget));
@@ -33,7 +35,7 @@ function EditTripForm({ trip, onSave }: { trip: Trip; onSave: (trip: Trip) => vo
   const selectedPlaces = destinations.filter((place) => selectedIds.includes(place.id));
   const availablePlaces = useMemo(() => destinations.filter((place) =>
     !selectedIds.includes(place.id) && (place.name.toLowerCase().includes(search) || place.location.toLowerCase().includes(search))
-  ), [search, selectedIds]);
+  ), [destinations, search, selectedIds]);
 
   function save() {
     onSave({ ...trip, name: name.trim(), date, budget: Number(budget) || 0, destinationIds: selectedIds });
@@ -99,12 +101,12 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
   return <View style={styles.field}><Text style={styles.label}>{label}</Text>{children}</View>;
 }
 
-function DestinationCard({ place, action, onPress }: { place: typeof destinations[number]; action: 'remove' | 'add'; onPress: () => void }) {
+function DestinationCard({ place, action, onPress }: { place: Destination; action: 'remove' | 'add'; onPress: () => void }) {
   return <View style={[styles.card, suroyVisuals.container]}>
     <Image source={place.image} contentFit="cover" style={styles.photo} />
     <View style={styles.details}><Text numberOfLines={1} style={type.cardTitle}>{place.name}</Text>
       <View style={styles.location}><SymbolView name={{ ios: 'mappin.circle', android: 'location_on', web: 'location_on' }} size={13} tintColor={colors.secondary} /><Text numberOfLines={1} style={type.caption}>{place.location}</Text></View>
-      <Text style={styles.fee}>₱{place.entranceFee ?? 40}/person</Text></View>
+      <Text style={styles.fee}>{formatEntranceFee(place.tripEntranceFee)}</Text></View>
     <Pressable accessibilityRole="button" accessibilityLabel={action === 'remove' ? 'Remove ' + place.name : 'Add ' + place.name} onPress={onPress} style={action === 'remove' ? styles.remove : styles.add}>
       {action === 'remove' ? <SymbolView name={{ ios: 'trash', android: 'delete_outline', web: 'delete_outline' }} size={18} tintColor="#B44343" /> : <Text style={styles.orange}>+ Add</Text>}
     </Pressable>

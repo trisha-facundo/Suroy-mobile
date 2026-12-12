@@ -6,6 +6,7 @@ import { Platform, StyleSheet, View } from 'react-native';
 
 import { StartupSplash } from '@/components/StartupSplash';
 import { AuthProvider, useAuth } from '@/hooks/use-auth';
+import { DestinationCatalogProvider } from '@/hooks/use-destination-catalog';
 import { supabaseAuthService } from '@/services/supabase-auth';
 import { FavoritesProvider } from '@/hooks/use-favorites';
 import { ProfileProvider } from '@/hooks/use-profile';
@@ -87,10 +88,12 @@ const styles = StyleSheet.create({ screen: { flex: 1 } });
 
 function AccountProviders({ children }: { children: React.ReactNode }) {
   return (
-    <FavoritesProvider>
-      <TripProvider>
-        <ProfileProvider>{children}</ProfileProvider>
-      </TripProvider>
-    </FavoritesProvider>
+    <DestinationCatalogProvider>
+      <FavoritesProvider>
+        <TripProvider>
+          <ProfileProvider>{children}</ProfileProvider>
+        </TripProvider>
+      </FavoritesProvider>
+    </DestinationCatalogProvider>
   );
 }

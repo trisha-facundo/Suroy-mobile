@@ -12,10 +12,12 @@ import {
   SuroyPrimaryButton,
   SuroyType as typography,
 } from '@/constants/theme';
-import { destinations, type Destination } from '@/data/destinations';
+import type { Destination } from '@/data/destinations';
+import { useDestinationCatalog } from '@/hooks/use-destination-catalog';
 import { useFavorites } from '@/hooks/use-favorites';
 
 export default function FavoritesScreen() {
+  const { catalog: { destinations } } = useDestinationCatalog();
   const { favoriteIds } = useFavorites();
   // Use the shared destination records so saved cards display the same details as discovery.
   const favorites = destinations.filter(({ id }) => favoriteIds.includes(id));
