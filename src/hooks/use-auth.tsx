@@ -1,7 +1,7 @@
-import { router, usePathname, type Href } from 'expo-router';
-import { createContext, useContext, useEffect, useRef, useState, type PropsWithChildren } from 'react';
+import { router, usePathname } from 'expo-router';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type PropsWithChildren } from 'react';
 
-export type Session = { user: { id: string; name: string; email: string } };
+export type Session = { expiresAt: number; user: { id: string; name: string; email: string } };
 
 type Credentials = { email: string; password: string };
 type Registration = Credentials & { fullName: string };
@@ -13,6 +13,7 @@ export type AuthFailureCode = 'email-in-use' | 'weak-password' | 'network' | 'in
 // The adapter must validate sessions and handle secure persistence.
 export type AuthService = {
   restore: () => Promise<Session | null>;
+  subscribe: (onSessionChange: (session: Session | null) => void) => () => void;
   signIn: (email: string, password: string) => Promise<Session>;
   signUp: (registration: Registration) => Promise<Session | null>;
   signOut: () => Promise<void>;
@@ -21,8 +22,10 @@ export type AuthService = {
 type Auth = {
   session: Session | null;
   loading: boolean;
+  guestOnboardingComplete: boolean;
+  completeGuestOnboarding: () => void;
   available: boolean;
-  requireSession: (action: (session: Session) => void, replace?: boolean) => void;
+  requireSession: (action: (session: Session) => void) => void;
   authenticate: (request: AuthRequest) => Promise<'authenticated' | 'verification-required' | 'cancelled'>;
   signOut: () => Promise<void>;
 };
@@ -31,60 +34,92 @@ const AuthContext = createContext<Auth | null>(null);
 
 export function AuthProvider({ children, service }: PropsWithChildren<{ service?: AuthService }>) {
   const pathname = usePathname();
-  const [session, setSession] = useState<Session | null>(null);
+  const [{ session, guestOnboardingComplete }, setAccount] = useState<{
+    session: Session | null;
+    guestOnboardingComplete: boolean;
+  }>({ session: null, guestOnboardingComplete: false });
   const [loading, setLoading] = useState(Boolean(service));
-  // Keep the requested action in memory while the user moves between the auth screens.
-  const intent = useRef<{ action: (session: Session) => void; resume: boolean } | null>(null);
-  const redirectingToSignIn = useRef(false);
-  const authVisited = useRef(false);
-  // Changing routes makes any response from the previous auth screen stale.
   const routeVersion = useRef(0);
-  const previousPath = useRef(pathname);
   const authenticating = useRef(false);
+  const pendingAction = useRef<((session: Session) => void) | null>(null);
+  const authScreenVisited = useRef(false);
+
+  const completeGuestOnboarding = useCallback(() => {
+    setAccount((current) => current.session || current.guestOnboardingComplete
+      ? current
+      : { ...current, guestOnboardingComplete: true });
+  }, []);
+
+  const updateSession = useCallback((nextSession: Session | null) => {
+    setAccount((current) => ({
+      session: nextSession,
+      guestOnboardingComplete: !nextSession && current.guestOnboardingComplete,
+    }));
+  }, []);
 
   useEffect(() => {
     if (!service) return;
     let active = true;
+    let restoring = true;
+    let signedOutDuringRestore = false;
+    const unsubscribe = service.subscribe((nextSession) => {
+      if (!active) return;
+      if (restoring) {
+        // The SDK can emit events while reading storage. Wait for startup validation.
+        signedOutDuringRestore = nextSession === null;
+        return;
+      }
+      // The submit handler checks whether its form is still active before accepting its session.
+      if (!nextSession || !authenticating.current) updateSession(nextSession);
+    });
+
     service.restore()
-      .then((restored) => { if (active) setSession(restored); })
-      .catch(() => { if (active) setSession(null); })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
-  }, [service]);
+      .catch(() => null)
+      .then((restored) => {
+        if (!active) return;
+        restoring = false;
+        updateSession(signedOutDuringRestore ? null : restored);
+        setLoading(false);
+      });
+
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [service, updateSession]);
+
+  useLayoutEffect(() => {
+    routeVersion.current++;
+  }, [pathname]);
 
   useEffect(() => {
-    if (previousPath.current !== pathname) {
-      previousPath.current = pathname;
-      routeVersion.current++;
-    }
-
     if (pathname === '/sign-in' || pathname === '/sign-up') {
-      authVisited.current = true;
-      redirectingToSignIn.current = false;
+      authScreenVisited.current = true;
       return;
     }
+    if (!authScreenVisited.current) return;
 
-    // Consume the intent once after returning from auth. Back without success discards it.
-    if (!authVisited.current) return;
-    authVisited.current = false;
-    const pending = intent.current;
-    intent.current = null;
-    redirectingToSignIn.current = false;
-    if (pending?.resume && session) pending.action(session);
+    authScreenVisited.current = false;
+    const action = pendingAction.current;
+    pendingAction.current = null;
+    if (session) action?.(session);
   }, [pathname, session]);
 
-  function requireSession(action: (session: Session) => void, replace = false) {
+  useEffect(() => {
+    if (!session) return;
+    const expiry = setTimeout(() => {
+      setAccount((current) => current.session === session ? { ...current, session: null } : current);
+    }, Math.max(0, session.expiresAt - Date.now()));
+    return () => clearTimeout(expiry);
+  }, [session]);
+
+  function requireSession(action: (session: Session) => void) {
     if (session) {
       action(session);
-      return;
+    } else if (!loading && !pendingAction.current) {
+      pendingAction.current = action;
+      router.navigate('/sign-in');
     }
-
-    if (redirectingToSignIn.current) return;
-    redirectingToSignIn.current = true;
-    intent.current = { action, resume: false };
-    // Replace a protected deep link so Back cannot reopen the locked screen.
-    if (replace) router.replace('/sign-in');
-    else router.navigate('/sign-in');
   }
 
   async function authenticate(request: AuthRequest) {
@@ -110,28 +145,20 @@ export function AuthProvider({ children, service }: PropsWithChildren<{ service?
 
     if (!authenticated) return 'verification-required';
 
-    setSession(authenticated);
-    if (intent.current) {
-      intent.current.resume = true;
-      // Registration opened from Sign In adds one more screen to dismiss.
-      const authScreenCount = pathname === '/sign-up' ? 2 : 1;
-      if (router.canGoBack()) router.dismiss(authScreenCount);
-      else router.replace('/');
-    } else {
-      router.dismissTo('/');
-    }
+    updateSession(authenticated);
     return 'authenticated';
   }
 
   async function signOut() {
     if (!service || !session) return;
     await service.signOut();
-    intent.current = null;
-    setSession(null);
   }
 
   return (
-    <AuthContext.Provider value={{ session, loading, available: Boolean(service), requireSession, authenticate, signOut }}>
+    <AuthContext.Provider value={{
+      session, loading, guestOnboardingComplete, completeGuestOnboarding, available: Boolean(service),
+      requireSession, authenticate, signOut,
+    }}>
       {children}
     </AuthContext.Provider>
   );
@@ -142,17 +169,3 @@ export function useAuth() {
   if (!auth) throw new Error('useAuth requires AuthProvider');
   return auth;
 }
-
-// Route-level guard for direct links and navigation history.
-export function RequireSession({ children, href }: PropsWithChildren<{ href: Extract<Href, '/favorites' | '/new-trip' | '/edit-profile' | '/change-password'> }>) {
-  const pathname = usePathname();
-  const { loading, session, requireSession } = useAuth();
-
-  useEffect(() => {
-    if (pathname === href && !loading && !session) requireSession(() => router.push(href), true);
-  }, [href, loading, pathname, requireSession, session]);
-
-  return session ? children : null;
-}
-
-

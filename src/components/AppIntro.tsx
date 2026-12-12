@@ -62,12 +62,12 @@ function readInitialWebMotion() {
   return false;
 }
 
-export function AppIntro({ onComplete }: { onComplete: () => void }) {
+export function AppIntro({ onComplete, skipSplash = false }: { onComplete: () => void; skipSplash?: boolean }) {
   const nativeReduced = useReducedMotion();
   const webReduced = useSyncExternalStore(subscribeToWebMotion, readWebMotion, readInitialWebMotion);
   const reduced = Platform.OS === 'web' ? webReduced : nativeReduced;
-  const [showPages, setShowPages] = useState(false);
-  const [showSplash, setShowSplash] = useState(true);
+  const [showPages, setShowPages] = useState(skipSplash);
+  const [showSplash, setShowSplash] = useState(!skipSplash);
   const [page, setPage] = useState(0);
   // React tracks the accessible page. Shared values drive swipes and transitions on the UI thread.
   const width = useSharedValue(0);

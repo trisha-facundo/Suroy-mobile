@@ -90,11 +90,6 @@ export default function ProfileScreen() {
     else router.navigate('/sign-in');
   }
 
-  function finishLogout() {
-    setConfirmingLogout(false);
-    router.dismissTo('/');
-  }
-
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>
       <MainScreenBackground />
@@ -134,7 +129,7 @@ export default function ProfileScreen() {
         <LogoutConfirmationModal
           onCancel={() => setConfirmingLogout(false)}
           onLogout={signOut}
-          onLoggedOut={finishLogout}
+          onLoggedOut={() => setConfirmingLogout(false)}
         />
       )}
     </SafeAreaView>

@@ -12,13 +12,7 @@ import {
   SuroyColors as colors, SuroyLayout as layout, SuroyPrimaryButton, SuroyType as typography,
 } from '@/constants/theme';
 
-import { RequireSession } from '@/hooks/use-auth';
-
-export default function ChangePasswordScreenRoute() {
-  return <RequireSession href="/change-password"><ChangePasswordScreen /></RequireSession>;
-}
-
-function ChangePasswordScreen() {
+export default function ChangePasswordScreen() {
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
   const [confirmation, setConfirmation] = useState('');
@@ -114,9 +108,9 @@ function PasswordField({ label, value, onChange, error }: {
           onPress={() => setVisible((previous) => !previous)} style={styles.eye}>
           <SymbolView
             name={{
-              ios: visible ? 'eye.slash' : 'eye',
-              android: visible ? 'visibility_off' : 'visibility',
-              web: visible ? 'visibility_off' : 'visibility',
+              ios: visible ? 'eye' : 'eye.slash',
+              android: visible ? 'visibility' : 'visibility_off',
+              web: visible ? 'visibility' : 'visibility_off',
             }}
             size={20} tintColor={colors.secondary} accessible={false}
           />

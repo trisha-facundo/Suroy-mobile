@@ -1,8 +1,10 @@
-import { router } from 'expo-router';
+﻿import { router, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { useState } from 'react';
+import { DeleteTripConfirmationModal } from '@/components/DeleteTripConfirmationModal';
 import { MainScreenBackground } from '@/components/MainScreenBackground';
 import { suroyVisuals } from '@/constants/suroy-visuals';
 import {
@@ -13,16 +15,20 @@ import {
 } from '@/constants/theme';
 
 import { useAuth } from '@/hooks/use-auth';
-
-const mockTrips = [
-  { id: '1', number: '01', name: 'Trip Name', date: 'Date', places: 2 },
-  { id: '2', number: '01', name: 'Trip Name', date: 'Date', places: 2 },
-];
+import { useTrips, type Trip } from '@/hooks/use-trips';
 
 const peach = '#F9EFE7';
 
 export default function TripsScreen() {
   const { session, requireSession } = useAuth();
+  const { trips, removeTrip } = useTrips();
+  const [tripToDelete, setTripToDelete] = useState<Trip | null>(null);
+
+  function confirmTripDeletion() {
+    if (!tripToDelete) return;
+    removeTrip(tripToDelete.id);
+    setTripToDelete(null);
+  }
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>
       <MainScreenBackground />
@@ -39,20 +45,32 @@ export default function TripsScreen() {
         </View>
         <View style={styles.tripList}>
           <Text accessibilityRole="header" style={styles.sectionTitle}>Your trips</Text>
-          {session && mockTrips.map((trip) => <TripCard key={trip.id} {...trip} />)}
+          {session && trips.map((trip, index) => <TripCard key={trip.id} trip={trip}
+            number={String(index + 1).padStart(2, '0')} onDelete={setTripToDelete} />)}
         </View>
       </ScrollView>
+      <DeleteTripConfirmationModal
+        visible={tripToDelete !== null}
+        tripName={tripToDelete?.name ?? ''}
+        onCancel={() => setTripToDelete(null)}
+        onConfirm={confirmTripDeletion}
+      />
     </SafeAreaView>
   );
 }
 
-type TripCardProps = (typeof mockTrips)[number];
-
-function TripCard({ number, name, date, places }: TripCardProps) {
+function TripCard({ trip, number, onDelete }: {
+  trip: Trip;
+  number: string;
+  onDelete: (trip: Trip) => void;
+}) {
   const { requireSession } = useAuth();
 
   function openAction(action: 'Edit' | 'Delete') {
-    requireSession(() => Alert.alert(action + ' trip', 'Saved trips are unavailable in this build.'));
+    requireSession(() => {
+      if (action === 'Edit') router.push(('/edit-trip/' + trip.id) as Href);
+      else onDelete(trip);
+    });
   }
 
   return (
@@ -62,8 +80,8 @@ function TripCard({ number, name, date, places }: TripCardProps) {
           <Text style={styles.numberText}>{number}</Text>
         </View>
         <View style={styles.tripDetails}>
-          <Text style={styles.tripName}>{name}</Text>
-          <Text style={styles.mutedBody}>{date} | {places} Places</Text>
+          <Text style={styles.tripName}>{trip.name}</Text>
+          <Text style={styles.mutedBody}>{trip.date} | {trip.destinationIds.length} Places</Text>
         </View>
       </View>
       <View style={styles.divider} />
@@ -125,3 +143,4 @@ const styles = StyleSheet.create({
   editText: { ...typography.action, color: '#AC4322' },
   deleteText: { ...typography.action, color: '#AE2F2B' },
 });
+

@@ -8,6 +8,7 @@ export type Destination = {
   description: string;
   image: ImageSource | number;
   activity?: string;
+  entranceFee?: number;
 };
 
 export const destinations: Destination[] = [

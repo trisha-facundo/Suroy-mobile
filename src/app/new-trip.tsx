@@ -24,17 +24,13 @@ import {
   SuroyType as typography,
 } from '@/constants/theme';
 import { featuredDestination, popularPlaces, type Destination } from '@/data/destinations';
-import { RequireSession, useAuth } from '@/hooks/use-auth';
+import { useAuth } from '@/hooks/use-auth';
 
 const places = [popularPlaces[0], featuredDestination, ...popularPlaces.slice(1)];
 const entranceFee = 40;
 const dateFormat = new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium' });
 
-export default function NewTripScreenRoute() {
-  return <RequireSession href="/new-trip"><NewTripScreen /></RequireSession>;
-}
-
-function NewTripScreen() {
+export default function NewTripScreen() {
   const { requireSession } = useAuth();
   const [name, setName] = useState('');
   const [date, setDate] = useState<Date | null>(null);

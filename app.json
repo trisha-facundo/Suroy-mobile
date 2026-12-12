@@ -28,10 +28,13 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#F5A24C"
+          "backgroundColor": "#F9A34B",
+          "image": "./assets/images/suroy-splash-logo.png",
+          "imageWidth": 224
         }
       ],
-      "expo-image"
+      "expo-image",
+      "expo-secure-store"
     ],
     "experiments": {
       "typedRoutes": true,

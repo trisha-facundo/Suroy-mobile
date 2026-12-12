@@ -13,14 +13,9 @@ import {
   SuroyType as typography,
 } from '@/constants/theme';
 import { destinations, type Destination } from '@/data/destinations';
-import { RequireSession } from '@/hooks/use-auth';
 import { useFavorites } from '@/hooks/use-favorites';
 
-export default function FavoritesScreenRoute() {
-  return <RequireSession href="/favorites"><FavoritesScreen /></RequireSession>;
-}
-
-function FavoritesScreen() {
+export default function FavoritesScreen() {
   const { favoriteIds } = useFavorites();
   // Use the shared destination records so saved cards display the same details as discovery.
   const favorites = destinations.filter(({ id }) => favoriteIds.includes(id));

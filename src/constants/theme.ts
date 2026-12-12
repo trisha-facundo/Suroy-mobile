@@ -80,7 +80,7 @@ export const SuroyType = {
   pageTitle: { fontFamily: 'Montserrat-Bold', fontSize: 32, color: SuroyColors.olive },
   sectionTitle: { fontFamily: 'Montserrat-Bold', fontSize: 20, color: SuroyColors.text },
   cardTitle: { fontFamily: 'Montserrat-SemiBold', fontSize: 14, color: SuroyColors.text },
-  body: { fontFamily: 'Montserrat-Regular', fontSize: 14, color: SuroyColors.text },
+  body: { fontFamily: 'Montserrat-Regular', fontSize: 12, color: SuroyColors.text },
   caption: { fontFamily: 'Montserrat-Regular', fontSize: 11, color: SuroyColors.secondary },
   label: { fontFamily: 'Montserrat-Medium', fontSize: 12, color: SuroyColors.secondary },
   action: { fontFamily: 'Montserrat-SemiBold', fontSize: 12, color: SuroyColors.text },

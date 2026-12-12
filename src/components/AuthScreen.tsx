@@ -187,8 +187,8 @@ function PasswordInput({ label, value, onChange, autoComplete, disabled, onSubmi
       <Pressable style={styles.eye} accessibilityRole="button"
         accessibilityLabel={(visible ? 'Hide ' : 'Show ') + label.toLowerCase()}
         onPress={() => setVisible((shown) => !shown)}>
-        <SymbolView name={visible ? { ios: 'eye.slash', android: 'visibility_off', web: 'visibility_off' } :
-          { ios: 'eye', android: 'visibility', web: 'visibility' }} size={20} tintColor={colors.secondary} />
+        <SymbolView name={visible ? { ios: 'eye', android: 'visibility', web: 'visibility' } :
+          { ios: 'eye.slash', android: 'visibility_off', web: 'visibility_off' }} size={20} tintColor={colors.secondary} />
       </Pressable>
     </View>
   );
