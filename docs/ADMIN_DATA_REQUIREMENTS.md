@@ -42,4 +42,5 @@ Coordinates and `destination_expenses` are available to the dashboard. The mobil
 - [ ] Establish the existing admin baseline. Review and apply the catalog, owner-policy and personal-sync migrations in that order on staging. Map legacy trip display fields before exposing them. Obtain approval before applying any migration to the live project.
 - [ ] Use `EXPO_PUBLIC_SUROY_CATALOG_MODE=live` in the staging development app. Test guest onboarding and browsing, signing in from a favorite action, favorite add/remove, profile changes, trip edit/delete, session restoration, account switching and a second device.
 - [ ] Verify transaction rollback for a denied place, no demo data on live fetch failure, and no cross-account access from either traveler or catalog-admin clients.
+- [ ] Verify that published destinations, favorites, and trips load across multiple API pages, including if the project row limit is below 200.
 - [ ] Verify the unchanged interactions on physical Android/iOS devices, publish approved catalog rows, then build the mobile production release against the authorized project.

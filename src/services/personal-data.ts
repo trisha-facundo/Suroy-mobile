@@ -1,5 +1,6 @@
 import type { Trip } from '@/data/trips';
 
+import { readSupabasePages } from './read-supabase-pages';
 import { supabase } from './supabase-auth';
 
 type TripRow = {
@@ -10,26 +11,11 @@ type TripRow = {
   destination_ids: string[];
 };
 
-const pageSize = 200;
 const numericId = /^[1-9]\d{0,18}$/;
 
 function client() {
   if (!supabase) throw new Error('Supabase is unavailable.');
   return supabase;
-}
-
-async function readPages<T>(read: (start: number, end: number) => PromiseLike<{
-  data: T[] | null;
-  error: unknown;
-}>) {
-  const rows: T[] = [];
-  for (let start = 0; ; start += pageSize) {
-    const { data, error } = await read(start, start + pageSize - 1);
-    if (error) throw error;
-    if (!data) throw new Error('Personal data was unavailable.');
-    rows.push(...data);
-    if (data.length < pageSize) return rows;
-  }
 }
 
 export async function fetchProfileName(userId: string, signal: AbortSignal) {
@@ -48,8 +34,12 @@ export async function saveProfileName(userId: string, name: string, signal: Abor
 
 export async function fetchFavoriteIds(userId: string, signal: AbortSignal) {
   const db = client();
-  const rows = await readPages((start, end) => db.from('favorites').select('id:destination_id::text')
-    .eq('user_id', userId).order('destination_id').range(start, end).abortSignal(signal).returns<{ id: string }[]>());
+  const rows = await readSupabasePages(signal, (limit, after) => {
+    const query = db.from('favorites').select('id:destination_id::text')
+      .eq('user_id', userId).order('destination_id').limit(limit).abortSignal(signal);
+    if (after !== undefined) query.gt('destination_id', after);
+    return query.returns<{ id: string }[]>();
+  });
   return rows.map(({ id }) => id);
 }
 
@@ -66,9 +56,12 @@ export async function saveFavorite(userId: string, id: string, saved: boolean, s
 
 export async function fetchTrips(userId: string, signal: AbortSignal): Promise<Trip[]> {
   const db = client();
-  const rows = await readPages((start, end) => db.from('mobile_personal_trips')
-    .select('id, trip_name, travel_date, budget_php, destination_ids')
-    .eq('user_id', userId).order('trip_id').range(start, end).abortSignal(signal).returns<TripRow[]>());
+  const rows = await readSupabasePages(signal, (limit, after) => {
+    const query = db.from('mobile_personal_trips').select('id, trip_name, travel_date, budget_php, destination_ids')
+      .eq('user_id', userId).order('trip_id').limit(limit).abortSignal(signal);
+    if (after !== undefined) query.gt('trip_id', after);
+    return query.returns<TripRow[]>();
+  });
   return rows.map((row) => ({
     id: row.id,
     name: row.trip_name ?? '',

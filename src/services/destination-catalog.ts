@@ -1,5 +1,6 @@
 import { unavailable, type Destination, type DestinationCatalog, type TransportationOption } from '@/data/destinations';
 
+import { readSupabasePages } from './read-supabase-pages';
 import { supabase } from './supabase-auth';
 
 type Numeric = string | number | null;
@@ -27,8 +28,6 @@ export type DestinationCatalogRow = {
   featured: boolean | null;
   is_popular: boolean | null;
 };
-
-const pageSize = 200;
 
 export const emptyCatalog: DestinationCatalog = { destinations: [], popularPlaces: [], tripPlaces: [] };
 
@@ -90,18 +89,16 @@ export function mapDestinationCatalog(rows: readonly DestinationCatalogRow[]): D
 }
 
 export async function fetchDestinationCatalog(signal: AbortSignal): Promise<DestinationCatalog> {
-  if (!supabase) throw new Error('Supabase catalog settings are missing.');
+  const db = supabase;
+  if (!db) throw new Error('Supabase catalog settings are missing.');
 
-  const rows: DestinationCatalogRow[] = [];
-  for (let offset = 0; ; offset += pageSize) {
-    const { data, error } = await supabase.from('mobile_destination_catalog')
+  const rows = await readSupabasePages(signal, (limit, after) => {
+    const query = db.from('mobile_destination_catalog')
       .select(`id, name, category_name, barangay, description, image_url, entrance_fee,
         operating_hours, contact_information, activities, facilities, transportation, featured, is_popular`)
-      .order('destination_id').range(offset, offset + pageSize - 1).abortSignal(signal)
-      .returns<DestinationCatalogRow[]>();
-
-    if (error) throw error;
-    rows.push(...data);
-    if (data.length < pageSize) return mapDestinationCatalog(rows);
-  }
+      .order('destination_id').limit(limit).abortSignal(signal);
+    if (after !== undefined) query.gt('destination_id', after);
+    return query.returns<DestinationCatalogRow[]>();
+  });
+  return mapDestinationCatalog(rows);
 }
