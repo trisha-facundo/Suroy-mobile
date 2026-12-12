@@ -1,4 +1,4 @@
-import type { Trip } from '@/hooks/use-trips';
+import type { Trip } from './trips';
 
 export const demoTrips: Trip[] = [
   { id: '1', name: 'Trip Name', date: 'Date', budget: 200, destinationIds: ['waterfall', 'mount-megatong'] },

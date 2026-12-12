@@ -1,5 +1,11 @@
+import { createContext, useContext, type PropsWithChildren } from 'react';
+import { Alert } from 'react-native';
+
+import { fetchFavoriteIds, saveFavorite } from '@/services/personal-data';
+
+import { useAccountRecords } from './use-account-records';
 import { useAuth } from './use-auth';
-import { createContext, useContext, useState, type PropsWithChildren } from 'react';
+import { isDemoCatalog } from './use-destination-catalog';
 
 type Favorites = {
   favoriteIds: readonly string[];
@@ -7,30 +13,29 @@ type Favorites = {
 };
 
 const FavoritesContext = createContext<Favorites | null>(null);
+const emptyFavorites: readonly string[] = [];
 
 export function FavoritesProvider({ children }: PropsWithChildren) {
   const { session, requireSession } = useAuth();
   const userId = session?.user.id;
-  const [favorites, setFavorites] = useState<{ userId: string; ids: string[] }>();
-  const favoriteIds = userId && userId === favorites?.userId ? favorites.ids : [];
-
-  // Clear the local cache on sign-out or when switching to another account.
-  if (favorites && favorites.userId !== userId) setFavorites(undefined);
+  const records = useAccountRecords(userId, emptyFavorites, isDemoCatalog ? undefined : fetchFavoriteIds);
 
   function toggleFavorite(id: string) {
-    const removing = favoriteIds.includes(id);
+    const removing = userId ? records.currentValue(userId).includes(id) : false;
 
     // Remember whether this press meant to add or remove before opening Sign In.
     requireSession(({ user }) => {
-      setFavorites((saved) => {
-        const ids = saved?.userId === user.id ? saved.ids : [];
-        if (removing) return { userId: user.id, ids: ids.filter((item) => item !== id) };
-        return { userId: user.id, ids: ids.includes(id) ? ids : [...ids, id] };
+      void records.mutate(user.id,
+        (ids) => removing ? ids.filter((item) => item !== id) : ids.includes(id) ? ids : [...ids, id],
+        (ownerId, signal) => saveFavorite(ownerId, id, !removing, signal),
+        true,
+      ).catch(() => {
+        if (records.isCurrentOwner(user.id)) Alert.alert('Could not save changes. Please try again.');
       });
     });
   }
 
-  return <FavoritesContext.Provider value={{ favoriteIds, toggleFavorite }}>{children}</FavoritesContext.Provider>;
+  return <FavoritesContext.Provider value={{ favoriteIds: records.value, toggleFavorite }}>{children}</FavoritesContext.Provider>;
 }
 
 export function useFavorites() {

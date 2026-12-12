@@ -1,5 +1,5 @@
 import { LinearGradient } from 'expo-linear-gradient';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Modal,
@@ -30,10 +30,12 @@ export function DeleteTripConfirmationModal({
   const deleting = useRef(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
+  const [previouslyVisible, setPreviouslyVisible] = useState(visible);
 
-  useEffect(() => {
+  if (previouslyVisible !== visible) {
+    setPreviouslyVisible(visible);
     if (visible) setErrorMessage('');
-  }, [visible]);
+  }
 
   async function confirmDelete() {
     if (deleting.current) return;

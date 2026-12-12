@@ -1,49 +1,66 @@
 import { Image } from 'expo-image';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SymbolView } from 'expo-symbols';
-import { useMemo, useState } from 'react';
-import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useCallback, useMemo, useRef, useState } from 'react';
+import { Alert, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import ExpoDatePicker from '@expo/ui/community/datetime-picker';
 import { suroyVisuals } from '@/constants/suroy-visuals';
 import { SuroyColors as colors, SuroyLayout as layout, SuroyPrimaryButton, SuroyType as type } from '@/constants/theme';
 import { formatEntranceFee, type Destination } from '@/data/destinations';
+import { formatTripDate, localCalendarDate } from '@/data/trips';
 import { useDestinationCatalog } from '@/hooks/use-destination-catalog';
 import { useTrips, type Trip } from '@/hooks/use-trips';
 
 export default function EditTripScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { trips, updateTrip } = useTrips();
+  const { trips, loading, updateTrip } = useTrips();
   const trip = trips.find((item) => item.id === id);
-  if (!trip) return <View style={styles.screen}><Text style={type.sectionTitle}>Trip unavailable</Text></View>;
+  if (!trip) return <View style={styles.screen}>{!loading && <Text style={type.sectionTitle}>Trip unavailable</Text>}</View>;
   return <EditTripForm key={trip.id} trip={trip} onSave={updateTrip} />;
 }
 
-function EditTripForm({ trip, onSave }: { trip: Trip; onSave: (trip: Trip) => void }) {
+function EditTripForm({ trip, onSave }: { trip: Trip; onSave: (trip: Trip) => Promise<void> }) {
   const { catalog: { destinations } } = useDestinationCatalog();
   const [name, setName] = useState(trip.name);
   const [date, setDate] = useState(trip.date);
-  const [budget, setBudget] = useState(String(trip.budget));
+  const [budget, setBudget] = useState(String(trip.budget ?? ''));
   const [selectedIds, setSelectedIds] = useState(trip.destinationIds);
   const [adding, setAdding] = useState(false);
   const [query, setQuery] = useState('');
   const [pickerOpen, setPickerOpen] = useState(false);
   const [draftDate, setDraftDate] = useState(new Date());
+  const saving = useRef(false);
+  const focused = useRef(false);
   const search = query.trim().toLowerCase();
   const selectedPlaces = destinations.filter((place) => selectedIds.includes(place.id));
   const availablePlaces = useMemo(() => destinations.filter((place) =>
     !selectedIds.includes(place.id) && (place.name.toLowerCase().includes(search) || place.location.toLowerCase().includes(search))
   ), [destinations, search, selectedIds]);
 
-  function save() {
-    onSave({ ...trip, name: name.trim(), date, budget: Number(budget) || 0, destinationIds: selectedIds });
-    router.back();
+  useFocusEffect(useCallback(() => {
+    focused.current = true;
+    return () => { focused.current = false; };
+  }, []));
+
+  async function save() {
+    if (saving.current) return;
+    saving.current = true;
+    try {
+      const savedBudget = budget === '' && trip.budget === null ? null : Number(budget) || 0;
+      await onSave({ ...trip, name: name.trim(), date, budget: savedBudget, destinationIds: selectedIds });
+      if (focused.current) router.back();
+    } catch {
+      if (focused.current) Alert.alert('Could not save changes. Please try again.');
+    } finally {
+      saving.current = false;
+    }
   }
 
   function changeDate(value: Date) {
-    setDate(new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium' }).format(value));
+    setDate(localCalendarDate(value));
     setPickerOpen(false);
   }
 
@@ -68,7 +85,7 @@ function EditTripForm({ trip, onSave }: { trip: Trip; onSave: (trip: Trip) => vo
             <Field label="When are you going?">
               <Pressable style={[styles.input, styles.date]} onPress={() => { Keyboard.dismiss(); setDraftDate(new Date()); setPickerOpen(true); }}>
                 <SymbolView name={{ ios: 'calendar', android: 'calendar_month', web: 'calendar_month' }} size={20} tintColor={colors.secondary} />
-                <Text style={type.body}>{date}</Text>
+                <Text style={type.body}>{Platform.OS === 'web' ? date : formatTripDate(date)}</Text>
               </Pressable>
               {pickerOpen && Platform.OS !== 'web' && <ExpoDatePicker value={draftDate} mode="date" presentation="dialog" onValueChange={(_, value) => changeDate(value)} onDismiss={() => setPickerOpen(false)} />}
               {pickerOpen && Platform.OS === 'web' && <TextInput accessibilityLabel="Date" placeholder="YYYY-MM-DD" style={styles.input} onChangeText={setDate} />}

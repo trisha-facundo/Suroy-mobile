@@ -1,6 +1,10 @@
-import { createContext, useContext, useState, type PropsWithChildren } from 'react';
+import { createContext, useContext, type PropsWithChildren } from 'react';
 
+import { fetchProfileName, saveProfileName } from '@/services/personal-data';
+
+import { useAccountRecords } from './use-account-records';
 import { useAuth } from './use-auth';
+import { isDemoCatalog } from './use-destination-catalog';
 
 const initialProfile = {
   initials: 'G',
@@ -11,28 +15,27 @@ const initialProfile = {
 
 type ProfileContextValue = {
   profile: typeof initialProfile;
-  updateName: (name: string) => void;
+  updateName: (name: string) => Promise<void>;
 };
 
 const ProfileContext = createContext<ProfileContextValue | null>(null);
 
 export function ProfileProvider({ children }: PropsWithChildren) {
   const { session } = useAuth();
-  const [draft, setDraft] = useState<{ id: string; name: string }>();
   const user = session?.user;
-  // Profile edits are local and belong to the current account only.
-  if (draft && draft.id !== user?.id) setDraft(undefined);
+  const records = useAccountRecords(user?.id, undefined, isDemoCatalog ? undefined : fetchProfileName);
 
   let fullName = initialProfile.fullName;
   if (user) {
-    const accountName = draft?.id === user.id ? draft.name : user.name;
+    const accountName = records.value ?? user.name;
     fullName = accountName || user.email;
   }
 
   const initials = fullName.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase();
 
-  function updateName(name: string) {
-    if (user) setDraft({ id: user.id, name });
+  async function updateName(name: string) {
+    if (!user) throw new Error('Account changed.');
+    await records.mutate(user.id, () => name, (ownerId, signal) => saveProfileName(ownerId, name, signal));
   }
 
   return (

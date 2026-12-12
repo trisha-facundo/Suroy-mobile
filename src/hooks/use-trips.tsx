@@ -1,48 +1,44 @@
-import { createContext, useContext, useState, type PropsWithChildren } from 'react';
+import { createContext, useContext, type PropsWithChildren } from 'react';
 
 import { demoTrips } from '@/data/demo-trips';
+import type { Trip } from '@/data/trips';
+import { deleteTrip, fetchTrips, saveTrip } from '@/services/personal-data';
 
+import { useAccountRecords } from './use-account-records';
 import { useAuth } from './use-auth';
 import { isDemoCatalog } from './use-destination-catalog';
 
-export type Trip = {
-  id: string;
-  name: string;
-  date: string;
-  budget: number;
-  destinationIds: string[];
-};
+export type { Trip } from '@/data/trips';
 
 type TripContextValue = {
   trips: Trip[];
-  updateTrip: (trip: Trip) => void;
-  removeTrip: (tripId: string) => void;
+  loading: boolean;
+  updateTrip: (trip: Trip) => Promise<void>;
+  removeTrip: (tripId: string) => Promise<void>;
 };
 
 const TripContext = createContext<TripContextValue | null>(null);
+const emptyTrips: Trip[] = [];
 
-// Local trip data keeps the existing UI usable until persistent trip storage is connected.
 export function TripProvider({ children }: PropsWithChildren) {
   const { session } = useAuth();
   const userId = session?.user.id;
-  const [state, setState] = useState<{ userId?: string; trips: Trip[] }>({ trips: [] });
-  const trips = state.userId === userId ? state.trips : userId && isDemoCatalog ? demoTrips : [];
-  if (state.userId !== userId) setState({ userId, trips });
+  const records = useAccountRecords(userId, userId && isDemoCatalog ? demoTrips : emptyTrips,
+    isDemoCatalog ? undefined : fetchTrips);
 
-  function updateTrip(updatedTrip: Trip) {
-    setState((current) => current.userId === userId && userId
-      ? { userId, trips: current.trips.map((trip) => trip.id === updatedTrip.id ? updatedTrip : trip) }
-      : current);
+  async function updateTrip(updatedTrip: Trip) {
+    if (!userId) throw new Error('Account changed.');
+    await records.mutate(userId, (trips) => trips.map((trip) => trip.id === updatedTrip.id ? updatedTrip : trip),
+      (ownerId, signal) => saveTrip(ownerId, updatedTrip, signal));
   }
 
-  // Remove a trip from the current app state after the user confirms deletion.
-  function removeTrip(tripId: string) {
-    setState((current) => current.userId === userId && userId
-      ? { userId, trips: current.trips.filter((trip) => trip.id !== tripId) }
-      : current);
+  async function removeTrip(tripId: string) {
+    if (!userId) throw new Error('Account changed.');
+    await records.mutate(userId, (trips) => trips.filter((trip) => trip.id !== tripId),
+      (ownerId, signal) => deleteTrip(ownerId, tripId, signal));
   }
 
-  return <TripContext.Provider value={{ trips, updateTrip, removeTrip }}>{children}</TripContext.Provider>;
+  return <TripContext.Provider value={{ trips: records.value, loading: records.loading, updateTrip, removeTrip }}>{children}</TripContext.Provider>;
 }
 
 export function useTrips() {

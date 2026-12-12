@@ -1,6 +1,6 @@
 ﻿import { router, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useState } from 'react';
@@ -16,6 +16,7 @@ import {
 
 import { useAuth } from '@/hooks/use-auth';
 import { useTrips, type Trip } from '@/hooks/use-trips';
+import { formatTripDate } from '@/data/trips';
 
 const peach = '#F9EFE7';
 
@@ -24,10 +25,9 @@ export default function TripsScreen() {
   const { trips, removeTrip } = useTrips();
   const [tripToDelete, setTripToDelete] = useState<Trip | null>(null);
 
-  function confirmTripDeletion() {
+  async function confirmTripDeletion() {
     if (!tripToDelete) return;
-    removeTrip(tripToDelete.id);
-    setTripToDelete(null);
+    await removeTrip(tripToDelete.id);
   }
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>
@@ -81,7 +81,7 @@ function TripCard({ trip, number, onDelete }: {
         </View>
         <View style={styles.tripDetails}>
           <Text style={styles.tripName}>{trip.name}</Text>
-          <Text style={styles.mutedBody}>{trip.date} | {trip.destinationIds.length} Places</Text>
+          <Text style={styles.mutedBody}>{Platform.OS === 'web' ? trip.date : formatTripDate(trip.date)} | {trip.destinationIds.length} Places</Text>
         </View>
       </View>
       <View style={styles.divider} />

@@ -1,9 +1,10 @@
 import { Image } from 'expo-image';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SymbolView } from 'expo-symbols';
-import { useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import {
+  Alert,
   Keyboard,
   KeyboardAvoidingView,
   Platform,
@@ -26,23 +27,37 @@ import { useProfile } from '@/hooks/use-profile';
 
 export default function EditProfileScreen() {
   const { profile, updateName } = useProfile();
-  const [name, setName] = useState(profile.fullName);
+  const [nameDraft, setName] = useState<string>();
+  const name = nameDraft ?? profile.fullName;
   const [saving, setSaving] = useState(false);
   const saveStarted = useRef(false);
+  const focused = useRef(false);
   const cleanName = name.trim();
+
+  useFocusEffect(useCallback(() => {
+    focused.current = true;
+    return () => { focused.current = false; };
+  }, []));
 
   function goBack() {
     if (router.canGoBack()) router.back();
     else router.replace('/profile');
   }
 
-  function save() {
+  async function save() {
     if (!cleanName || cleanName === profile.fullName || saveStarted.current) return;
     saveStarted.current = true;
     setSaving(true);
     Keyboard.dismiss();
-    updateName(cleanName);
-    goBack();
+    try {
+      await updateName(cleanName);
+      if (focused.current) goBack();
+    } catch {
+      if (focused.current) Alert.alert('Could not save changes. Please try again.');
+    } finally {
+      saveStarted.current = false;
+      setSaving(false);
+    }
   }
 
   const disabled = saving || !cleanName || cleanName === profile.fullName;
