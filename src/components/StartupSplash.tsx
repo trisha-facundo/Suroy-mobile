@@ -2,77 +2,89 @@ import { Image } from 'expo-image';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
-import { Animated, Platform, StyleSheet, Text, View } from 'react-native';
+import { Animated, Easing, Platform, StyleSheet, View } from 'react-native';
+import { useReducedMotion } from 'react-native-reanimated';
 
-export const splashBackground = '#F9A34B';
+type FontStatus = 'loading' | 'loaded' | 'failed';
 
+const splashBackground = '#F9A34B';
 const logo = require('../../assets/images/suroy-splash-logo.png');
-const logoCanvasSize = 224;
-const wordmark = 'Suroy';
-const initialDelay = 300;
-const letterDelay = 150;
-const holdDuration = 600;
+const wordmarkWidth = 132;
+const useNativeDriver = Platform.OS !== 'web';
 
-export function StartupSplash({ fontsReady, destinationReady, onFinished }: {
-  fontsReady: boolean;
+export function StartupSplash({ fontStatus, destinationReady, onFinished }: {
+  fontStatus: FontStatus;
   destinationReady: boolean;
   onFinished: () => void;
 }) {
+  const reducedMotion = useReducedMotion();
   const [logoReady, setLogoReady] = useState(false);
-  const [letterCount, setLetterCount] = useState(0);
   const [animationComplete, setAnimationComplete] = useState(false);
+  const [writing] = useState(() => new Animated.Value(0));
   const [opacity] = useState(() => new Animated.Value(1));
 
   useEffect(() => {
-    if (logoReady) return;
-    const fallback = setTimeout(() => setLogoReady(true), 1500);
-    return () => clearTimeout(fallback);
-  }, [logoReady]);
-
-  useEffect(() => {
-    if (!fontsReady || !logoReady) return;
+    if (!logoReady || fontStatus === 'loading') return;
     SplashScreen.hide();
 
-    let count = 0;
-    const revealNextLetter = () => {
-      count++;
-      setLetterCount(count);
-      timer = count < wordmark.length
-        ? setTimeout(revealNextLetter, letterDelay)
-        : setTimeout(() => setAnimationComplete(true), holdDuration);
-    };
-    let timer = setTimeout(revealNextLetter, initialDelay);
+    const skipWriting = reducedMotion || fontStatus === 'failed';
+    writing.setValue(skipWriting ? 1 : 0);
+    const animation = Animated.sequence(skipWriting ? [Animated.delay(250)] : [
+      Animated.delay(180),
+      Animated.timing(writing, {
+        toValue: 1,
+        duration: 750,
+        easing: Easing.inOut(Easing.sin),
+        useNativeDriver,
+      }),
+      Animated.delay(320),
+    ]);
 
-    return () => clearTimeout(timer);
-  }, [fontsReady, logoReady]);
+    animation.start(({ finished }) => { if (finished) setAnimationComplete(true); });
+    return () => animation.stop();
+  }, [fontStatus, logoReady, reducedMotion, writing]);
 
   useEffect(() => {
     if (!animationComplete || !destinationReady) return;
-    const fade = Animated.timing(opacity, { toValue: 0, duration: 250, useNativeDriver: Platform.OS !== 'web' });
+    if (reducedMotion) {
+      onFinished();
+      return;
+    }
+
+    const fade = Animated.timing(opacity, { toValue: 0, duration: 250, useNativeDriver });
     fade.start(({ finished }) => { if (finished) onFinished(); });
     return () => fade.stop();
-  }, [animationComplete, destinationReady, onFinished, opacity]);
+  }, [animationComplete, destinationReady, onFinished, opacity, reducedMotion]);
+
+  // Move the clipping window while counter-moving the text to preserve the joined script.
+  const windowOffset = writing.interpolate({ inputRange: [0, 1], outputRange: [-wordmarkWidth, 0] });
+  const textOffset = writing.interpolate({ inputRange: [0, 1], outputRange: [wordmarkWidth, 0] });
 
   return (
-    <Animated.View style={[styles.splash, { opacity }]} accessible accessibilityLabel={wordmark}>
+    <Animated.View style={[styles.splash, { opacity }]} accessible accessibilityLabel="Suroy">
       <StatusBar style="dark" />
-      <Image source={logo} contentFit="contain" style={styles.logo}
-        onDisplay={() => setLogoReady(true)} onError={() => setLogoReady(true)} />
-      {fontsReady && (
-        <View aria-hidden style={styles.wordmark}>
-          <Text allowFontScaling={false} style={[styles.text, styles.measure]}>{wordmark}</Text>
-          <Text allowFontScaling={false} style={[styles.text, styles.typed]}>{wordmark.slice(0, letterCount)}</Text>
-        </View>
-      )}
+      <View aria-hidden style={styles.brand}>
+        <Image source={logo} contentFit="contain" style={styles.logo} accessible={false}
+          onDisplay={() => setLogoReady(true)} onError={() => setLogoReady(true)} />
+        {fontStatus === 'loaded' && (
+          <Animated.View style={[styles.wordmark, { transform: [{ translateX: windowOffset }] }]}>
+            <Animated.Text allowFontScaling={false} style={[styles.script, { transform: [{ translateX: textOffset }] }]}>
+              Suroy
+            </Animated.Text>
+          </Animated.View>
+        )}
+      </View>
     </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
   splash: { ...StyleSheet.absoluteFill, backgroundColor: splashBackground, alignItems: 'center', justifyContent: 'center' },
-  logo: { width: logoCanvasSize, height: logoCanvasSize },
-  wordmark: { position: 'absolute', top: '50%', marginTop: -17 },
-  text: { color: '#E0784B', fontFamily: 'Pacifico', fontSize: 33, lineHeight: 51 },
-  measure: { opacity: 0 },
-  typed: { position: 'absolute', left: 0, top: 0 },
+  brand: { alignItems: 'center', overflow: 'hidden' },
+  wordmark: { width: wordmarkWidth, overflow: 'hidden' },
+  script: {
+    color: '#E0784B', fontFamily: 'Pacifico', fontSize: 34, lineHeight: 56, textAlign: 'center',
+    includeFontPadding: false,
+  },
+  logo: { width: 224, height: 224 },
 });

@@ -5,8 +5,8 @@ import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 
 import { BackHandler, Platform, Pressable, ScrollView, StyleSheet, Text, View, type PressableProps } from 'react-native';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, {
-  cancelAnimation, clamp, interpolate, interpolateColor, ReduceMotion, useAnimatedStyle, useReducedMotion,
-  useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming,
+  cancelAnimation, clamp, ReduceMotion, useAnimatedStyle, useReducedMotion,
+  useSharedValue, withDelay, withRepeat, withSpring, withTiming,
   type SharedValue,
 } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -38,10 +38,8 @@ const pages = [
   },
 ] as const;
 
-const splashOrange = '#F5A24C';
 const primaryOrange = '#DD7649';
 const softBeige = '#EBDECB';
-const wordmarkWidth = 112;
 const lastPage = pages.length - 1;
 const MotionPressable = Animated.createAnimatedComponent(Pressable);
 
@@ -62,12 +60,10 @@ function readInitialWebMotion() {
   return false;
 }
 
-export function AppIntro({ onComplete, skipSplash = false }: { onComplete: () => void; skipSplash?: boolean }) {
+export function AppIntro({ onComplete }: { onComplete: () => void }) {
   const nativeReduced = useReducedMotion();
   const webReduced = useSyncExternalStore(subscribeToWebMotion, readWebMotion, readInitialWebMotion);
   const reduced = Platform.OS === 'web' ? webReduced : nativeReduced;
-  const [showPages, setShowPages] = useState(skipSplash);
-  const [showSplash, setShowSplash] = useState(!skipSplash);
   const [page, setPage] = useState(0);
   // React tracks the accessible page. Shared values drive swipes and transitions on the UI thread.
   const width = useSharedValue(0);
@@ -75,11 +71,6 @@ export function AppIntro({ onComplete, skipSplash = false }: { onComplete: () =>
   const selected = useSharedValue(0);
   const locked = useSharedValue(false);
   const dragging = useSharedValue(false);
-  const exitOpacity = useSharedValue(1);
-  const splashOpacity = useSharedValue(1);
-
-  const startPages = useCallback(() => setShowPages(true), []);
-  const finishSplash = useCallback(() => setShowSplash(false), []);
 
   useEffect(() => {
     void Promise.allSettled(pages.flatMap(({ image, backdrop }) => [Image.loadAsync(image), Image.loadAsync(backdrop)]));
@@ -87,9 +78,7 @@ export function AppIntro({ onComplete, skipSplash = false }: { onComplete: () =>
 
   useEffect(() => () => {
     cancelAnimation(position);
-    cancelAnimation(exitOpacity);
-    cancelAnimation(splashOpacity);
-  }, [exitOpacity, position, splashOpacity]);
+  }, [position]);
 
   const moveTo = useCallback((target: number) => {
     'worklet';
@@ -120,10 +109,8 @@ export function AppIntro({ onComplete, skipSplash = false }: { onComplete: () =>
     'worklet';
     if (locked.get() || dragging.get()) return;
     locked.set(true);
-    exitOpacity.set(withTiming(0, { duration: reduced ? motion.reduced : motion.exit }, (finished) => {
-      if (finished) scheduleOnRN(onComplete);
-    }));
-  }, [dragging, exitOpacity, locked, onComplete, reduced]);
+    scheduleOnRN(onComplete);
+  }, [dragging, locked, onComplete]);
 
   const step = useCallback((direction: number) => {
     'worklet';
@@ -134,14 +121,13 @@ export function AppIntro({ onComplete, skipSplash = false }: { onComplete: () =>
 
   useEffect(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (showPages && page > 0) scheduleOnUI(step, -1);
+      if (page > 0) scheduleOnUI(step, -1);
       return true;
     });
     return () => subscription.remove();
-  }, [page, showPages, step]);
+  }, [page, step]);
 
   const pan = useMemo(() => Gesture.Pan()
-    .enabled(showPages)
     .activeOffsetX([-14, 14])
     .failOffsetY([-17, 17])
     .onStart(() => {
@@ -170,13 +156,10 @@ export function AppIntro({ onComplete, skipSplash = false }: { onComplete: () =>
       if (!dragging.get()) return;
       dragging.set(false);
       moveTo(selected.get());
-    }), [dragging, locked, moveTo, position, reduced, selected, showPages, width]);
-
-  const introStyle = useAnimatedStyle(() => ({ opacity: exitOpacity.get() }));
-  const splashStyle = useAnimatedStyle(() => ({ opacity: splashOpacity.get() }));
+    }), [dragging, locked, moveTo, position, reduced, selected, width]);
 
   return (
-    <Animated.View style={[styles.intro, introStyle]}>
+    <View style={styles.intro}>
       <StatusBar style="dark" />
       <GestureHandlerRootView style={styles.fill}>
         <GestureDetector gesture={pan} touchAction="pan-y" userSelect="none">
@@ -185,89 +168,19 @@ export function AppIntro({ onComplete, skipSplash = false }: { onComplete: () =>
               <OnboardingPage
                 key={item.title}
                 index={index}
-                active={showPages && index === page}
+                active={index === page}
                 reduced={reduced}
                 position={position}
                 width={width}
                 onBack={() => scheduleOnUI(step, -1)}
                 onNext={() => scheduleOnUI(step, 1)}
-                onSkip={() => scheduleOnUI(finish)}
+                onSkip={onComplete}
               />
             ))}
           </View>
         </GestureDetector>
       </GestureHandlerRootView>
-      {showSplash && (
-        <Animated.View pointerEvents={showPages ? 'none' : 'auto'} style={[StyleSheet.absoluteFill, splashStyle]}>
-          <AnimatedSplashLogo reduced={reduced} opacity={splashOpacity} onReveal={startPages} onFinished={finishSplash} />
-        </Animated.View>
-      )}
-    </Animated.View>
-  );
-}
-
-function AnimatedSplashLogo({ reduced, opacity, onReveal, onFinished }: {
-  reduced: boolean;
-  opacity: SharedValue<number>;
-  onReveal: () => void;
-  onFinished: () => void;
-}) {
-  const background = useSharedValue(0);
-  const logo = useSharedValue(0);
-  const logoScale = useSharedValue(reduced ? 1 : 0.85);
-  const signature = useSharedValue(0);
-  const signatureDuration = reduced ? motion.reduced : motion.signature;
-
-  useEffect(() => {
-    const logoDelay = reduced ? 0 : 140;
-    const signatureDelay = reduced ? motion.reduced : motion.background + 150;
-    background.set(withTiming(1, { duration: reduced ? motion.reduced : motion.background }));
-    logo.set(withDelay(logoDelay, withTiming(1, { duration: reduced ? motion.reduced : motion.logo })));
-    if (!reduced) logoScale.set(withDelay(logoDelay, withSpring(1, motion.spring)));
-
-    signature.set(withDelay(signatureDelay, withSequence(
-      withTiming(1, { duration: signatureDuration, easing: motion.settle }),
-      withDelay(reduced ? 60 : motion.hold, withTiming(1, { duration: 0 }, (finished) => {
-        if (!finished) return;
-        scheduleOnRN(onReveal);
-        opacity.set(withTiming(0, { duration: reduced ? motion.reduced : motion.crossfade }, (faded) => {
-          if (faded) scheduleOnRN(onFinished);
-        }));
-      }))
-    )));
-
-    return () => {
-      cancelAnimation(background);
-      cancelAnimation(logo);
-      cancelAnimation(logoScale);
-      cancelAnimation(signature);
-    };
-  }, [background, logo, logoScale, onFinished, onReveal, opacity, reduced, signature, signatureDuration]);
-
-  const backdrop = useAnimatedStyle(() => ({
-    backgroundColor: interpolateColor(background.get(), [0, 1], ['#F29E49', splashOrange]),
-  }));
-  const logoStyle = useAnimatedStyle(() => ({
-    opacity: logo.get(), transform: [{ scale: logoScale.get() }],
-  }));
-  const wordStyle = useAnimatedStyle(() => ({
-    opacity: reduced ? signature.get() : 1,
-    transform: [{ translateY: reduced ? 0 : interpolate(signature.get(), [0, 1], [7, 0]) }],
-  }));
-  const mask = useAnimatedStyle(() => ({ transform: [{ translateX: signature.get() * wordmarkWidth }] }));
-
-  return (
-    <Animated.View style={[styles.splash, backdrop]}>
-      <SafeAreaView style={styles.splashCenter}>
-        <View accessible accessibilityLabel="Suroy" style={styles.brand}>
-          <Animated.Text accessible={false} allowFontScaling={false} style={[styles.monogram, logoStyle]}>S</Animated.Text>
-          <Animated.View style={[styles.wordmark, wordStyle]}>
-            <Text accessible={false} allowFontScaling={false} style={styles.script}>Suroy</Text>
-            {!reduced && <Animated.View style={[styles.reveal, mask]} />}
-          </Animated.View>
-        </View>
-      </SafeAreaView>
-    </Animated.View>
+    </View>
   );
 }
 
@@ -420,13 +333,6 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   viewport: { flex: 1, overflow: 'hidden', backgroundColor: colors.card },
   page: { ...StyleSheet.absoluteFill, backgroundColor: colors.card },
-  splash: { flex: 1, backgroundColor: splashOrange },
-  splashCenter: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  brand: { alignItems: 'center', marginBottom: 65 },
-  monogram: { color: colors.card, fontFamily: 'NicoMoji', fontSize: 105, lineHeight: 105 },
-  wordmark: { width: wordmarkWidth, overflow: 'hidden' },
-  script: { color: primaryOrange, fontFamily: 'Pacifico', fontSize: 34, lineHeight: 56, textAlign: 'center' },
-  reveal: { ...StyleSheet.absoluteFill, backgroundColor: splashOrange },
   scrollContent: { flexGrow: 1, alignItems: 'center', paddingBottom: 40 },
   top: { width: '100%', maxWidth: layout.maxWidth, paddingHorizontal: 16, minHeight: 48, justifyContent: 'center' },
   back: { width: 44, height: 44, justifyContent: 'center', alignItems: 'center' },
