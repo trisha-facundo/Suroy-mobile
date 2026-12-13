@@ -1,9 +1,9 @@
 import ExpoDatePicker from '@expo/ui/community/datetime-picker';
 import { Image } from 'expo-image';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SymbolView } from 'expo-symbols';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Keyboard,
   KeyboardAvoidingView,
@@ -24,25 +24,38 @@ import {
   SuroyType as typography,
 } from '@/constants/theme';
 import { formatEntranceFee, type Destination } from '@/data/destinations';
-import { useAuth } from '@/hooks/use-auth';
+import { localCalendarDate } from '@/data/trips';
 import { useDestinationCatalog } from '@/hooks/use-destination-catalog';
+import { useTrips } from '@/hooks/use-trips';
 
 const dateFormat = new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium' });
 
 export default function NewTripScreen() {
+  const { destinationId } = useLocalSearchParams<{ destinationId?: string }>();
   const { catalog: { tripPlaces: places }, status } = useDestinationCatalog();
-  const { requireSession } = useAuth();
+  const { createTrip } = useTrips();
   const [name, setName] = useState('');
   const [date, setDate] = useState<Date | null>(null);
   const [query, setQuery] = useState('');
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [showPreview, setShowPreview] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<string[]>(() => typeof destinationId === 'string' ? [destinationId] : []);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const pending = useRef(false);
+  const mounted = useRef(false);
+  const submission = useRef<{ fingerprint: string; id: string } | null>(null);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
 
   const search = query.trim().toLowerCase();
   const matchingPlaces = places.filter(({ name, location }) =>
     name.toLowerCase().includes(search) || location.toLowerCase().includes(search)
   );
-  const placeCount = `${selectedIds.length} place${selectedIds.length === 1 ? '' : 's'}`;
+  const availableIds = new Set(places.map(({ id }) => id));
+  const validSelectedIds = selectedIds.filter((id) => availableIds.has(id));
+  const placeCount = `${validSelectedIds.length} place${validSelectedIds.length === 1 ? '' : 's'}`;
   const tripName = name.trim();
 
   function goBack() {
@@ -50,27 +63,45 @@ export default function NewTripScreen() {
     else router.replace('/trips');
   }
 
-  // Changes to the itinerary invalidate the preview. Searching leaves the selection intact.
   function changeName(value: string) {
     setName(value);
-    setShowPreview(false);
+    setError('');
   }
 
   function changeDate(value: Date) {
     setDate(value);
-    setShowPreview(false);
+    setError('');
   }
 
-  function previewTrip() {
-    requireSession(() => {
-      Keyboard.dismiss();
-      setShowPreview(true);
-    });
+  async function saveNewTrip() {
+    if (pending.current) return;
+    if (!tripName || !date || !validSelectedIds.length) {
+      setError('Enter a trip name, choose a travel date, and add at least one place.');
+      return;
+    }
+    const draft = { name: tripName, date: localCalendarDate(date), budget: null, destinationIds: validSelectedIds };
+    const fingerprint = JSON.stringify(draft);
+    if (submission.current?.fingerprint !== fingerprint) {
+      submission.current = { fingerprint, id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}` };
+    }
+    pending.current = true;
+    setSaving(true);
+    setError('');
+    Keyboard.dismiss();
+    try {
+      await createTrip(draft, submission.current.id);
+      if (mounted.current) router.dismissTo('/trips');
+    } catch {
+      if (mounted.current) setError('Couldn’t save your trip. Try again.');
+    } finally {
+      pending.current = false;
+      if (mounted.current) setSaving(false);
+    }
   }
 
   function togglePlace(id: string) {
     setSelectedIds((ids) => ids.includes(id) ? ids.filter((item) => item !== id) : [...ids, id]);
-    setShowPreview(false);
+    setError('');
   }
 
   return (
@@ -138,18 +169,14 @@ export default function NewTripScreen() {
                 {status !== 'loading' && matchingPlaces.length === 0 && <Text style={styles.muted}>No matching places.</Text>}
               </View>
 
-              {showPreview && (
-                <Text accessibilityLiveRegion="polite" style={styles.preview}>
-                  {tripName && date && selectedIds.length > 0
-                    ? `Trip preview: ${tripName} | ${dateFormat.format(date)} | ${placeCount}. Nothing was saved.`
-                    : 'Enter a trip name, choose a travel date, and add at least one place.'}
-                </Text>
-              )}
+              {error ? <Text accessibilityRole="alert" style={styles.feedback}>{error}</Text> : null}
               <Pressable
                 accessibilityRole="button"
-                onPress={previewTrip}
+                accessibilityState={{ busy: saving, disabled: saving }}
+                disabled={saving}
+                onPress={saveNewTrip}
                 style={[SuroyPrimaryButton.container, styles.create]}>
-                <Text style={styles.createLabel}>Create trip</Text>
+                <Text style={styles.createLabel}>{saving ? 'Saving trip…' : 'Create trip'}</Text>
               </Pressable>
             </View>
           </ScrollView>
@@ -329,7 +356,7 @@ const styles = StyleSheet.create({
   added: { backgroundColor: colors.orange },
   addLabel: { ...typography.action, color: colors.orange, textAlign: 'center' },
   addedLabel: { color: colors.card },
-  preview: { ...typography.body, padding: 12, backgroundColor: colors.card, borderRadius: layout.cardRadius },
+  feedback: { ...typography.body, padding: 12, backgroundColor: colors.card, borderRadius: layout.cardRadius },
   create: {
     minHeight: 44, alignItems: 'center', marginTop: 5,
     shadowColor: colors.text, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.2, shadowRadius: 4,

@@ -1,5 +1,7 @@
+import type { ImagePickerAsset } from 'expo-image-picker';
 import { createContext, useContext, type PropsWithChildren } from 'react';
 
+import { getProfilePhotoUrl, saveProfilePhoto } from '@/data/profile-photo';
 import { fetchProfileName, saveProfileName } from '@/services/personal-data';
 
 import { useAccountRecords } from './use-account-records';
@@ -15,7 +17,9 @@ const initialProfile = {
 
 type ProfileContextValue = {
   profile: typeof initialProfile;
+  photoUrl: string | null;
   updateName: (name: string) => Promise<void>;
+  updatePhoto: (asset: ImagePickerAsset) => Promise<void>;
 };
 
 const ProfileContext = createContext<ProfileContextValue | null>(null);
@@ -24,6 +28,7 @@ export function ProfileProvider({ children }: PropsWithChildren) {
   const { session } = useAuth();
   const user = session?.user;
   const records = useAccountRecords(user?.id, undefined, isDemoCatalog ? undefined : fetchProfileName);
+  const photo = useAccountRecords<string | null>(user?.id, null, getProfilePhotoUrl, 60_000);
 
   let fullName = initialProfile.fullName;
   if (user) {
@@ -38,8 +43,18 @@ export function ProfileProvider({ children }: PropsWithChildren) {
     await records.mutate(user.id, () => name, (ownerId, signal) => saveProfileName(ownerId, name, signal));
   }
 
+  async function updatePhoto(asset: ImagePickerAsset) {
+    if (!user) throw new Error('Sign in again to update your profile.');
+    await photo.mutate(user.id, (current) => current, (ownerId, signal) => saveProfilePhoto(ownerId, asset, signal));
+  }
+
   return (
-    <ProfileContext.Provider value={{ profile: { ...initialProfile, initials, fullName, email: user?.email ?? initialProfile.email }, updateName }}>
+    <ProfileContext.Provider value={{
+      profile: { ...initialProfile, initials, fullName, email: user?.email ?? initialProfile.email },
+      photoUrl: photo.value,
+      updateName,
+      updatePhoto,
+    }}>
       {children}
     </ProfileContext.Provider>
   );

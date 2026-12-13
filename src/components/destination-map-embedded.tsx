@@ -50,11 +50,15 @@ const mapDocument = {
     try {
       const map = new maplibregl.Map(${JSON.stringify(mapOptions)});
       const routeLayerId = ${JSON.stringify(routeLayerId)};
-      window.setRouteLine = (line) => map.getSource(routeLayerId)?.setData(line ?? ${JSON.stringify(emptyRoute)});
+      window.setRouteLine = (line, bounds) => {
+        map.getSource(routeLayerId)?.setData(line ?? ${JSON.stringify(emptyRoute)});
+        if (bounds) map.fitBounds(bounds, { padding: 48, maxZoom: ${userLocationZoom}, duration: 450 });
+      };
       const locationPin = new maplibregl.Marker({ color: ${JSON.stringify(userLocationPinColor)} });
       locationPin.getElement().setAttribute('aria-label', 'Your location');
-      window.setUserLocation = (center) => {
+      window.setUserLocation = (center, label) => {
         if (center) {
+          locationPin.getElement().setAttribute('aria-label', label);
           locationPin.setLngLat(center);
           if (!locationPin.getElement().isConnected) locationPin.addTo(map);
           map.easeTo({ center, zoom: ${userLocationZoom}, duration: 450 });
@@ -64,12 +68,18 @@ const mapDocument = {
       };
       let destinationMarkers = [];
       let fittedDestinations = false;
+      let choosingStart = false;
+      window.setStartSelection = (enabled) => { choosingStart = enabled; };
+      const selectStart = (point) => sendStatus('route-start:' + point.join(','));
+      map.on('click', ({ lngLat, originalEvent }) => {
+        if (choosingStart && !originalEvent.target?.closest?.('.maplibregl-marker')) selectStart([lngLat.lng, lngLat.lat]);
+      });
       window.setDestinations = ({ pins, bounds }, shouldFit) => {
         destinationMarkers.forEach((marker) => marker.remove());
         destinationMarkers = pins.map(({ id, name, coordinates, color }) => {
           const marker = new maplibregl.Marker({ color });
           const element = marker.getElement();
-          const select = () => window.ReactNativeWebView?.postMessage('destination:' + id);
+          const select = () => choosingStart ? selectStart(coordinates) : sendStatus('destination:' + id);
           element.setAttribute('role', 'button');
           element.setAttribute('aria-label', name);
           element.title = name;
@@ -119,7 +129,8 @@ function handleNavigation({ url }: WebViewNavigation) {
   return false;
 }
 
-export default function EmbeddedDestinationMap({ destinations, onSelectDestination, routeLine, userLocation }: DestinationMapProps) {
+export default function EmbeddedDestinationMap({ destinations, onSelectDestination, onSelectStart,
+  routeLine, routeBounds, userLocation, locationLabel = 'Your location' }: DestinationMapProps) {
   const webView = useRef<WebView<object>>(null);
   const [status, setStatus] = useState<MapStatus>('loading');
   const [attempt, setAttempt] = useState(0);
@@ -128,14 +139,23 @@ export default function EmbeddedDestinationMap({ destinations, onSelectDestinati
   useEffect(() => {
     if (status !== 'ready') return;
 
-    webView.current?.injectJavaScript(`window.setUserLocation?.(${JSON.stringify(userLocation ?? null)}); true;`);
-  }, [status, userLocation]);
+    webView.current?.injectJavaScript(
+      `window.setUserLocation?.(${JSON.stringify(userLocation ?? null)}, ${JSON.stringify(locationLabel)}); true;`,
+    );
+  }, [locationLabel, status, userLocation]);
+
+  useEffect(() => {
+    if (status !== 'ready') return;
+    webView.current?.injectJavaScript(`window.setStartSelection?.(${Boolean(onSelectStart)}); true;`);
+  }, [onSelectStart, status]);
 
   useEffect(() => {
     if (status !== 'ready') return;
 
-    webView.current?.injectJavaScript(`window.setRouteLine?.(${JSON.stringify(routeLine ?? null)}); true;`);
-  }, [routeLine, status]);
+    webView.current?.injectJavaScript(
+      `window.setRouteLine?.(${JSON.stringify(routeLine ?? null)}, ${JSON.stringify(routeBounds ?? null)}); true;`,
+    );
+  }, [routeBounds, routeLine, status]);
 
   useEffect(() => {
     if (status !== 'ready') return;
@@ -168,6 +188,12 @@ export default function EmbeddedDestinationMap({ destinations, onSelectDestinati
           if (data.startsWith('destination:')) {
             const id = data.slice('destination:'.length);
             if (destinations.pins.some((pin) => pin.id === id)) onSelectDestination(id);
+          }
+          if (onSelectStart && data.startsWith('route-start:')) {
+            const parts = data.slice('route-start:'.length).split(',');
+            if (parts.length !== 2 || parts.some((part) => !part.trim())) return;
+            const [longitude, latitude] = parts.map(Number);
+            if (Math.abs(longitude) <= 180 && Math.abs(latitude) <= 90) onSelectStart([longitude, latitude]);
           }
         }}
       />

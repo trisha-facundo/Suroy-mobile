@@ -10,6 +10,7 @@ type TransportationRow = {
   fare_max_php: Numeric;
   estimated_minutes: Numeric;
   boarding_location: string | null;
+  instructions?: string | null;
 };
 
 export type DestinationCatalogRow = {
@@ -31,7 +32,7 @@ export type DestinationCatalogRow = {
   is_popular: boolean | null;
 };
 
-export const emptyCatalog: DestinationCatalog = { destinations: [], popularPlaces: [], tripPlaces: [] };
+export const emptyCatalog: DestinationCatalog = { destinations: [], featuredDestinations: [], popularPlaces: [], tripPlaces: [] };
 
 function clean(value: string | null | undefined) {
   return typeof value === 'string' ? value.trim() || undefined : undefined;
@@ -59,13 +60,14 @@ function transportation(row: TransportationRow): TransportationOption {
     fareMax: nonnegative(row.fare_max_php),
     minutes: nonnegative(row.estimated_minutes),
     boardingLocation: clean(row.boarding_location),
+    instructions: clean(row.instructions),
   };
 }
 
 export function mapDestinationCatalog(rows: readonly DestinationCatalogRow[]): DestinationCatalog {
   const destinations: Destination[] = [];
   const popularPlaces: Destination[] = [];
-  let featuredDestination: Destination | undefined;
+  const featuredDestinations: Destination[] = [];
 
   for (const row of rows) {
     const id = clean(row.id);
@@ -93,11 +95,11 @@ export function mapDestinationCatalog(rows: readonly DestinationCatalogRow[]): D
       transportation: Array.isArray(row.transportation) ? row.transportation.filter(Boolean).map(transportation) : [],
     };
     destinations.push(place);
-    if (row.featured && !featuredDestination) featuredDestination = place;
+    if (row.featured) featuredDestinations.push(place);
     if (row.is_popular) popularPlaces.push(place);
   }
 
-  return { destinations, featuredDestination, popularPlaces, tripPlaces: destinations };
+  return { destinations, featuredDestinations, popularPlaces, tripPlaces: destinations };
 }
 
 export async function fetchDestinationCatalog(signal: AbortSignal): Promise<DestinationCatalog> {

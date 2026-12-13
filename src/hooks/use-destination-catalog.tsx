@@ -4,8 +4,10 @@ import { AppState } from 'react-native';
 import { demoCatalog } from '@/data/demo-destinations';
 import type { DestinationCatalog } from '@/data/destinations';
 import { emptyCatalog, fetchDestinationCatalog } from '@/services/destination-catalog';
+import { supabase } from '@/services/supabase-auth';
 
-export const isDemoCatalog = __DEV__ && process.env.EXPO_PUBLIC_SUROY_CATALOG_MODE !== 'live';
+const catalogMode = process.env.EXPO_PUBLIC_SUROY_CATALOG_MODE;
+export const isDemoCatalog = __DEV__ && (catalogMode === 'demo' || (!supabase && catalogMode !== 'live'));
 
 type CatalogState = {
   catalog: DestinationCatalog;

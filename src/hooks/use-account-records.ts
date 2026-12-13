@@ -26,6 +26,7 @@ export function useAccountRecords<T>(
   ownerId: string | undefined,
   initialValue: T,
   load?: (ownerId: string, signal: AbortSignal) => Promise<T>,
+  writeTimeoutMs = requestTimeoutMs,
 ) {
   const [snapshot, setSnapshot] = useState<{ ownerId?: string; value: T; ready: boolean }>({
     ownerId, value: initialValue, ready: !ownerId || !load,
@@ -103,7 +104,7 @@ export function useAccountRecords<T>(
       if (active.current !== scope) throw new Error('Account changed.');
       const request = new AbortController();
       scope.write = request;
-      const timeout = setTimeout(() => request.abort(), requestTimeoutMs);
+      const timeout = setTimeout(() => request.abort(), writeTimeoutMs);
       try {
         await persist(scope.ownerId, request.signal);
         if (active.current !== scope || request.signal.aborted) throw new Error('Save interrupted.');

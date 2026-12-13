@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { LogoutConfirmationModal } from '@/components/LogoutConfirmationModal';
 import { MainScreenBackground } from '@/components/MainScreenBackground';
+import { ProfileAvatar } from '@/components/ProfileAvatar';
 import { suroyVisuals } from '@/constants/suroy-visuals';
 import {
   SuroyColors as colors,
@@ -137,13 +138,11 @@ export default function ProfileScreen() {
 }
 
 function ProfileCard() {
-  const { profile } = useProfile();
+  const { profile, photoUrl } = useProfile();
   const { session } = useAuth();
   return (
     <View style={[styles.profileCard, suroyVisuals.container]}>
-      <View style={styles.avatar}>
-        <Text style={styles.initials}>{profile.initials}</Text>
-      </View>
+      <ProfileAvatar initials={profile.initials} photoUrl={photoUrl} />
       <Text style={styles.name}>{profile.fullName}</Text>
       {session && <Text style={styles.email}>{profile.email}</Text>}
       {session && <View style={styles.roleBadge}>
@@ -217,16 +216,6 @@ const styles = StyleSheet.create({
     paddingVertical: 18,
     gap: 7,
   },
-  avatar: {
-    width: 100,
-    height: 100,
-    borderRadius: 50,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: peach,
-    marginBottom: 2,
-  },
-  initials: { ...typography.sectionTitle, fontSize: 26, color: terracotta },
   name: { ...typography.sectionTitle, textAlign: 'center' },
   email: { ...typography.label, textAlign: 'center' },
   roleBadge: {

@@ -6,6 +6,8 @@ export type Trip = {
   destinationIds: string[];
 };
 
+export type NewTrip = Omit<Trip, 'id'>;
+
 const dateFormat = new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium', timeZone: 'UTC' });
 
 export function localCalendarDate(date: Date) {

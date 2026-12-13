@@ -2,8 +2,8 @@ import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SymbolView } from 'expo-symbols';
-import { useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useRef, useState } from 'react';
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
@@ -12,10 +12,12 @@ import {
   SuroyPrimaryButton,
   SuroyType as typography,
 } from '@/constants/theme';
-import { formatEntranceFee, formatFare, unavailable, type Destination } from '@/data/destinations';
+import { formatEntranceFee, formatFare, unavailable, type Destination, type TransportationOption } from '@/data/destinations';
+import { formatTripDate, type Trip } from '@/data/trips';
 import { useAuth } from '@/hooks/use-auth';
 import { useDestinationCatalog } from '@/hooks/use-destination-catalog';
 import { useFavorites } from '@/hooks/use-favorites';
+import { useTrips } from '@/hooks/use-trips';
 
 const tabs = ['Description', 'Information', 'Transportation'] as const;
 
@@ -115,16 +117,6 @@ function DestinationInfoTabs({ destination }: { destination: Destination }) {
     ['Facilities', destination.facilities ?? unavailable],
     ['Contact information', destination.contactInformation ?? unavailable],
   ];
-  const routes = destination.transportation ?? [];
-  const transportation = [
-    ['Available transportation', routes.map(({ type }) => type ?? unavailable).join('\n') || unavailable],
-    ['Estimated fare', routes.map(formatFare).join('\n') || unavailable],
-    ['Estimated travel time', routes.map(({ minutes }) => minutes === undefined ? unavailable : `${minutes} min`).join('\n') || unavailable],
-    ['Boarding location', routes.map(({ boardingLocation }) => boardingLocation ?? unavailable).join('\n') || unavailable],
-  ];
-  const detailRows = activeTab === 'Information' ? information : transportation;
-
-
   return (
     <View>
       <View accessibilityRole="tablist" style={styles.tabs}>
@@ -139,36 +131,98 @@ function DestinationInfoTabs({ destination }: { destination: Destination }) {
           </Pressable>
         ))}
       </View>
-      <View style={styles.infoCard}>
-        {activeTab === 'Description' ? (
-          <Text style={styles.body}>{destination.description}</Text>
-        ) : (
-          detailRows.map(([label, value]) => (
-            <View key={label} style={styles.infoRow}>
-              <Text style={typography.cardTitle}>{label}</Text>
-              <Text style={styles.metadata}>{value}</Text>
-            </View>
-          ))
-        )}
-      </View>
+      {activeTab === 'Transportation' ? (
+        <TransportationDetails options={destination.transportation ?? []} />
+      ) : (
+        <View style={styles.infoCard}>
+          {activeTab === 'Description'
+            ? <Text style={styles.body}>{destination.description}</Text>
+            : information.map(([label, value]) => <DetailRow key={label} label={label} value={value} />)}
+        </View>
+      )}
+    </View>
+  );
+}
+
+function TransportationDetails({ options }: { options: readonly TransportationOption[] }) {
+  if (!options.length) {
+    return <View style={styles.infoCard}><Text style={styles.body}>No transportation details have been added yet.</Text></View>;
+  }
+
+  return (
+    <View style={styles.transportationOptions}>
+      {options.map((option, index) => (
+        <View key={index} style={styles.infoCard}>
+          <Text accessibilityRole="header" style={typography.sectionTitle}>{option.type ?? 'Transportation option'}</Text>
+          <DetailRow label="Estimated fare" value={formatFare(option)} />
+          <DetailRow label="Estimated travel time" value={option.minutes === undefined ? unavailable : `${option.minutes} min`} />
+          {option.boardingLocation && <DetailRow label="Boarding location" value={option.boardingLocation} />}
+          {option.instructions && <DetailRow label="Instructions" value={option.instructions} />}
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function DetailRow({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={styles.infoRow}>
+      <Text style={typography.cardTitle}>{label}</Text>
+      <Text style={styles.metadata}>{value}</Text>
     </View>
   );
 }
 
 function DestinationActionButtons({ destination }: { destination: Destination }) {
-  const { requireSession } = useAuth();
+  const { session, requireSession } = useAuth();
+  const { trips, loading, addDestination } = useTrips();
+  const [pickingTrip, setPickingTrip] = useState(false);
+  const [savingTripId, setSavingTripId] = useState<string>();
+  const [saveError, setSaveError] = useState('');
+  const [confirmation, setConfirmation] = useState('');
+  const saving = useRef(false);
   const canDrive = Boolean(destination.drivingAccess || destination.coordinates);
 
   function addToTrip() {
     requireSession(() => {
-      Alert.alert('Add to trip', `Saved trip selection for ${destination.name} is unavailable in this build.`);
+      setSaveError('');
+      setConfirmation('');
+      setPickingTrip(true);
     });
   }
+
+  function closePicker() {
+    if (!saving.current) setPickingTrip(false);
+  }
+
+  function newTrip() {
+    closePicker();
+    router.push({ pathname: '/new-trip', params: { destinationId: destination.id } });
+  }
+
+  async function selectTrip(trip: Trip) {
+    if (saving.current || trip.destinationIds.includes(destination.id)) return;
+    saving.current = true;
+    setSavingTripId(trip.id);
+    setSaveError('');
+    try {
+      await addDestination(trip.id, destination.id);
+      setConfirmation(`Added to ${trip.name || 'your trip'}.`);
+      setPickingTrip(false);
+    } catch {
+      setSaveError('Couldn’t add this place. Try again.');
+    } finally {
+      saving.current = false;
+      setSavingTripId(undefined);
+    }
+  }
+
   return (
     <View style={styles.actions}>
       <Pressable onPress={addToTrip} accessibilityRole="button" style={[SuroyPrimaryButton.container, styles.action]}>
         <Text style={styles.primaryLabel}>Add to trip</Text>
       </Pressable>
+      {confirmation ? <Text accessibilityLiveRegion="polite" style={styles.body}>{confirmation}</Text> : null}
       <Pressable
         disabled={!canDrive}
         accessibilityRole="button"
@@ -177,6 +231,41 @@ function DestinationActionButtons({ destination }: { destination: Destination })
         style={[styles.action, styles.outline, !canDrive && styles.disabled]}>
         <Text style={styles.outlineLabel}>Get directions</Text>
       </Pressable>
+      <Modal visible={pickingTrip && !!session} animationType="fade" transparent onRequestClose={closePicker}>
+        <View style={styles.pickerOverlay}>
+          <View accessibilityViewIsModal style={styles.picker}>
+            <Text accessibilityRole="header" style={typography.sectionTitle}>Add to trip</Text>
+            <Text style={typography.body}>{destination.name}</Text>
+            {loading ? <ActivityIndicator accessibilityLabel="Loading trips" color={colors.orange} /> : (
+              <ScrollView style={styles.tripChoices}>
+                {trips.map((trip) => {
+                  const added = trip.destinationIds.includes(destination.id);
+                  const busy = savingTripId === trip.id;
+                  const disabled = added || savingTripId !== undefined;
+                  return (
+                    <Pressable key={trip.id} accessibilityRole="button" disabled={disabled}
+                      accessibilityState={{ busy, disabled }} style={styles.tripChoice}
+                      onPress={() => { void selectTrip(trip); }}>
+                      <Text style={typography.cardTitle}>{trip.name || 'Untitled trip'}</Text>
+                      <Text style={styles.metadata}>{busy ? 'Adding…' : added ? 'Already added' : formatTripDate(trip.date)}</Text>
+                    </Pressable>
+                  );
+                })}
+                {!trips.length && <Text style={typography.body}>You don’t have any trips yet.</Text>}
+              </ScrollView>
+            )}
+            {saveError ? <Text accessibilityRole="alert" style={styles.body}>{saveError}</Text> : null}
+            <Pressable accessibilityRole="button" disabled={savingTripId !== undefined}
+              onPress={newTrip} style={[SuroyPrimaryButton.container, styles.action]}>
+              <Text style={styles.primaryLabel}>Create a new trip</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" disabled={savingTripId !== undefined}
+              onPress={closePicker} style={styles.action}>
+              <Text style={typography.action}>Cancel</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -215,6 +304,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   body: { ...typography.body, lineHeight: 20 },
+  transportationOptions: { gap: 12 },
   infoRow: { gap: 4 },
   actions: { gap: 10, marginTop: 13 },
   action: { minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: layout.cardRadius, padding: 8 },
@@ -223,4 +313,8 @@ const styles = StyleSheet.create({
   disabled: { opacity: 0.55 },
   outlineLabel: { ...typography.action, fontSize: 14, color: colors.orange, textAlign: 'center' },
   missing: { padding: layout.gutter, gap: 16, alignItems: 'flex-start' },
+  pickerOverlay: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 20, backgroundColor: '#0006' },
+  picker: { width: '100%', maxWidth: 440, maxHeight: '85%', padding: 20, gap: 10, borderRadius: 20, backgroundColor: colors.card },
+  tripChoices: { flexGrow: 0 },
+  tripChoice: { minHeight: 48, justifyContent: 'center', gap: 4, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.subtle },
 });

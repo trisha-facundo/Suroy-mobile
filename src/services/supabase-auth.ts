@@ -3,6 +3,7 @@ import 'react-native-url-polyfill/auto';
 import {
   createClient, isAuthRetryableFetchError, type AuthError, type Session as SupabaseSession, type User,
 } from '@supabase/supabase-js';
+import { createURL } from 'expo-linking';
 import * as SecureStore from 'expo-secure-store';
 import { AppState, Platform } from 'react-native';
 
@@ -33,6 +34,7 @@ export const supabase = supabaseUrl && supabaseKey
         autoRefreshToken: true,
         persistSession: true,
         detectSessionInUrl: false,
+        flowType: 'pkce',
       },
     })
   : null;
@@ -167,7 +169,7 @@ export const supabaseAuthService: AuthService | undefined = supabase
         const { data, error } = await requireClient().auth.signUp({
           email,
           password,
-          options: { data: { full_name: fullName } },
+          options: { data: { full_name: fullName }, emailRedirectTo: createURL('auth-callback') },
         });
         if (error) throw mapAuthError(error);
         return sessionFromSupabase(data.session);

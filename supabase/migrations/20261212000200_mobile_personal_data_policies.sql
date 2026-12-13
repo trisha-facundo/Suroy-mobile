@@ -10,7 +10,7 @@ declare
 begin
   foreach table_name in array array['profiles', 'favorites', 'trips', 'trip_destinations'] loop
     owner_check := case when table_name = 'trip_destinations' then
-      'exists (select 1 from public.trips t where t.trip_id = trip_destinations.trip_id and t.user_id = (select auth.uid()))'
+      'exists (select 1 from public.trips t where t.id = trip_destinations.trip_id and t.user_id = (select auth.uid()))'
       else 'user_id = (select auth.uid())' end;
     execute format('alter table public.%I enable row level security', table_name);
     execute format('revoke all on public.%I from public, anon, authenticated', table_name);

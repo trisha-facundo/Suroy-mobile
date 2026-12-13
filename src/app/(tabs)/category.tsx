@@ -1,5 +1,5 @@
 import { Image } from 'expo-image';
-import { Link } from 'expo-router';
+import { Link, router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useState } from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -13,12 +13,25 @@ import { SuroyColors as colors, SuroyLayout as layout, SuroyPrimaryButton, Suroy
 import type { Destination } from '@/data/destinations';
 import { useDestinationCatalog } from '@/hooks/use-destination-catalog';
 
-const filters = ['All', 'Adventure', 'Nature', 'Culture'] as const;
+const defaultCategories = ['Adventure', 'Nature', 'Culture', 'Resorts', 'Food & Stay'];
 const gap = 12;
 
 // Show the destination grid and keep the last saved budget for the open screen.
 export default function CategoryScreen() {
-  const { catalog: { destinations } } = useDestinationCatalog();
+  const { category } = useLocalSearchParams<{ category?: string }>();
+  const { catalog: { destinations }, status } = useDestinationCatalog();
+  const categories = new Map(defaultCategories.map((label) => [label.toLowerCase(), label]));
+  for (const place of destinations) {
+    const key = place.category.toLowerCase();
+    if (!categories.has(key)) categories.set(key, place.category);
+  }
+  const selectedCategory = categories.get(typeof category === 'string' ? category.trim().toLowerCase() : '');
+  const visibleDestinations = selectedCategory
+    ? destinations.filter((place) => place.category.toLowerCase() === selectedCategory.toLowerCase())
+    : destinations;
+  const emptyMessage = status === 'loading' ? 'Loading destinations…' : status === 'error'
+    ? 'Couldn’t load destinations.'
+    : selectedCategory ? `No destinations in ${selectedCategory} yet.` : 'No destinations available yet.';
   const [budget, setBudget] = useState({ amount: 200, people: 1 });
   const [budgetVisible, setBudgetVisible] = useState(false);
 
@@ -34,11 +47,18 @@ export default function CategoryScreen() {
       <FlatList
         style={styles.list}
         contentContainerStyle={styles.content}
-        data={destinations}
+        data={visibleDestinations}
         numColumns={2}
         keyExtractor={(destination) => destination.id}
         renderItem={({ item }) => <DestinationGridCard destination={item} />}
-        ListHeaderComponent={<CategoryHeader onBudgetPress={() => setBudgetVisible(true)} />}
+        ListHeaderComponent={
+          <CategoryHeader
+            categories={[...categories.values()]}
+            selectedCategory={selectedCategory}
+            onBudgetPress={() => setBudgetVisible(true)}
+          />
+        }
+        ListEmptyComponent={<Text accessibilityLiveRegion="polite" style={typography.body}>{emptyMessage}</Text>}
         columnWrapperStyle={styles.row}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
@@ -54,7 +74,11 @@ export default function CategoryScreen() {
   );
 }
 
-function CategoryHeader({ onBudgetPress }: { onBudgetPress: () => void }) {
+function CategoryHeader({ categories, selectedCategory, onBudgetPress }: {
+  categories: string[];
+  selectedCategory?: string;
+  onBudgetPress: () => void;
+}) {
   return (
     <View style={styles.header}>
       <View style={styles.titleRow}>
@@ -75,18 +99,24 @@ function CategoryHeader({ onBudgetPress }: { onBudgetPress: () => void }) {
         keyboardShouldPersistTaps="handled"
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.filters}>
-        {filters.map((label) => (
-          <CategoryFilter key={label} label={label} selected={label === 'All'} />
+        <CategoryFilter label="All" selected={!selectedCategory} onPress={() => router.setParams({ category: undefined })} />
+        {categories.map((label) => (
+          <CategoryFilter
+            key={label}
+            label={label}
+            selected={label === selectedCategory}
+            onPress={() => router.setParams({ category: label })}
+          />
         ))}
       </ScrollView>
     </View>
   );
 }
 
-function CategoryFilter({ label, selected }: { label: string; selected: boolean }) {
+function CategoryFilter({ label, selected, onPress }: { label: string; selected: boolean; onPress: () => void }) {
   return (
     <Pressable
-      disabled
+      onPress={onPress}
       accessibilityRole="button"
       accessibilityState={{ selected }}
       style={[styles.filter, suroyVisuals.button, selected && styles.selectedFilter]}>

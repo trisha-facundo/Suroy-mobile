@@ -8,7 +8,8 @@ import {
   type DestinationMapProps, type MapStatus,
 } from '@/components/destination-map-shared';
 
-export function DestinationMap({ destinations, onSelectDestination, routeLine, userLocation }: DestinationMapProps) {
+export function DestinationMap({ destinations, onSelectDestination, onSelectStart,
+  routeLine, routeBounds, userLocation, locationLabel = 'Your location' }: DestinationMapProps) {
   const container = useRef<HTMLDivElement>(null);
   const mapView = useRef<{ map: WebMap; locationPin: WebMarker; Marker: typeof WebMarker; fittedDestinations: boolean } | null>(null);
   const [status, setStatus] = useState<MapStatus>('loading');
@@ -80,19 +81,31 @@ export function DestinationMap({ destinations, onSelectDestination, routeLine, u
       element.title = name;
       element.tabIndex = 0;
       element.style.cursor = 'pointer';
-      element.addEventListener('click', () => onSelectDestination(id));
+      const select = () => onSelectStart ? onSelectStart(coordinates) : onSelectDestination(id);
+      element.addEventListener('click', select);
       element.addEventListener('keydown', (event) => {
         if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault();
           event.stopPropagation();
-          onSelectDestination(id);
+          select();
         }
       });
       return marker.setLngLat(coordinates).addTo(map);
     });
 
     return () => markers.forEach((marker) => marker.remove());
-  }, [destinations.pins, onSelectDestination, status]);
+  }, [destinations.pins, onSelectDestination, onSelectStart, status]);
+
+  useEffect(() => {
+    const map = status === 'ready' ? mapView.current?.map : undefined;
+    if (!map || !onSelectStart) return;
+    const subscription = map.on('click', ({ lngLat, originalEvent }) => {
+      if (!(originalEvent.target instanceof Element) || !originalEvent.target.closest('.maplibregl-marker')) {
+        onSelectStart([lngLat.lng, lngLat.lat]);
+      }
+    });
+    return () => { subscription.unsubscribe(); };
+  }, [onSelectStart, status]);
 
   useEffect(() => {
     const view = mapView.current;
@@ -106,13 +119,20 @@ export function DestinationMap({ destinations, onSelectDestination, routeLine, u
     if (status !== 'ready' || !mapView.current) return;
     const { map, locationPin } = mapView.current;
     if (userLocation) {
+      locationPin.getElement().setAttribute('aria-label', locationLabel);
       locationPin.setLngLat(userLocation);
       if (!locationPin.getElement().isConnected) locationPin.addTo(map);
       map.easeTo({ center: userLocation, zoom: userLocationZoom, duration: 450 });
     } else {
       locationPin.remove();
     }
-  }, [status, userLocation]);
+  }, [locationLabel, status, userLocation]);
+
+  useEffect(() => {
+    if (status === 'ready' && routeBounds) {
+      mapView.current?.map.fitBounds(routeBounds, { padding: 48, maxZoom: userLocationZoom, duration: 450 });
+    }
+  }, [routeBounds, status]);
 
   function retry() {
     setStatus('loading');

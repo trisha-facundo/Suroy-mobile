@@ -8,6 +8,7 @@ export type TransportationOption = {
   fareMax?: number;
   minutes?: number;
   boardingLocation?: string;
+  instructions?: string;
 };
 
 export type Destination = {
@@ -31,7 +32,7 @@ export type Destination = {
 
 export type DestinationCatalog = {
   destinations: readonly Destination[];
-  featuredDestination?: Destination;
+  featuredDestinations: readonly Destination[];
   popularPlaces: readonly Destination[];
   tripPlaces: readonly Destination[];
 };

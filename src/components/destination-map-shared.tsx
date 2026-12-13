@@ -28,10 +28,29 @@ export type DestinationMapData = { pins: DestinationPin[]; bounds?: DestinationB
 export type DestinationMapProps = {
   destinations: DestinationMapData;
   onSelectDestination: (id: string) => void;
+  onSelectStart?: (coordinates: Coordinates) => void;
   userLocation?: Coordinates;
+  locationLabel?: string;
   routeLine?: DirectionsLine;
+  routeBounds?: DestinationBounds;
 };
 export type MapStatus = 'loading' | 'ready' | 'failed';
+
+export function getRouteBounds(line?: DirectionsLine): DestinationBounds | undefined {
+  if (!line) return;
+  const points = line.geometry.coordinates;
+  if (!points.length) return;
+  let [west, south] = points[0];
+  let east = west;
+  let north = south;
+  for (const [longitude, latitude] of points) {
+    west = Math.min(west, longitude);
+    south = Math.min(south, latitude);
+    east = Math.max(east, longitude);
+    north = Math.max(north, latitude);
+  }
+  return west !== east || south !== north ? [west, south, east, north] : undefined;
+}
 
 export function getDestinationMapData(destinations: readonly Destination[], directionsDestination?: Destination): DestinationMapData {
   const pins: DestinationPin[] = destinations.flatMap(({ id, name, coordinates }) => coordinates

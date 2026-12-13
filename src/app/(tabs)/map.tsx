@@ -5,7 +5,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { DestinationMap } from '@/components/destination-map';
-import { getDestinationMapData } from '@/components/destination-map-shared';
+import { getDestinationMapData, getRouteBounds } from '@/components/destination-map-shared';
 import { ExternalLink } from '@/components/external-link';
 import { SuroyColors as colors, SuroyLayout as layout, SuroyType as typography } from '@/constants/theme';
 import type { Coordinates } from '@/data/destinations';
@@ -25,58 +25,49 @@ export default function MapScreen() {
   const destinationMap = useMemo(() => getDestinationMapData(destinations, target), [destinations, target]);
   const drivingCoordinates = target?.drivingAccess?.coordinates ?? target?.coordinates;
   const targetId = drivingCoordinates ? target?.id : undefined;
-  const { tracking, location, origin, sessionKey, error: trackingError, start, stop } = useMapLocation();
+  const { tracking, location, locatedPosition, origin, sessionKey, error: locationError,
+    canImproveAccuracy, start, stop } = useMapLocation();
+  const [manualStart, setManualStart] = useState<{ destinationId: string; point?: Coordinates }>();
+  const manual = manualStart?.destinationId === targetId ? manualStart : undefined;
+  const usingManualStart = !!manual;
+  const choosingStart = usingManualStart && !manual?.point;
   const isTrackingTarget = targetId !== undefined && sessionKey === targetId;
-  const route = useDrivingRoute(isTrackingTarget ? origin : null, drivingCoordinates);
-  const directionsError = trackingError ?? route.error;
+  const routeOrigin = usingManualStart ? manual?.point ?? null : (isTrackingTarget ? origin : null);
+  const route = useDrivingRoute(routeOrigin, drivingCoordinates);
+  const trackedPosition = isTrackingTarget ? location ?? undefined : undefined;
+  const mapLocation = directionsTo ? (usingManualStart ? manual?.point : trackedPosition) : locatedPosition?.coordinates;
+  const routeBounds = useMemo(() => getRouteBounds(route.line), [route.line]);
+  const directionsError = (usingManualStart ? null : locationError) ?? route.error;
   const arrivalGap = route.arrivalGapMeters;
   const roadDestination = target?.drivingAccess?.name;
   const arrivalDistance = arrivalGap !== undefined && arrivalGap >= 25
     ? (arrivalGap < 1000 ? `${Math.round(arrivalGap)} m` : `${(arrivalGap / 1000).toFixed(1)} km`)
     : undefined;
-  const [userLocation, setUserLocation] = useState<Coordinates>();
-  const [findingLocation, setFindingLocation] = useState(false);
-  const [locationError, setLocationError] = useState<string>();
 
   useFocusEffect(useCallback(() => {
-    if (!targetId) return;
+    if (!targetId || usingManualStart) return;
     void start(targetId);
     return stop;
-  }, [start, stop, targetId]));
+  }, [start, stop, targetId, usingManualStart]));
 
   function stopDirections() {
     stop();
+    setManualStart(undefined);
     router.setParams({ directionsTo: undefined });
   }
 
   function retryDirections() {
     if (!targetId) return;
+    if (manual?.point) {
+      setManualStart({ destinationId: targetId, point: [...manual.point] });
+      return;
+    }
     stop();
     void start(targetId);
   }
 
-  async function locateUser() {
-    if (findingLocation) return;
-    setFindingLocation(true);
-    setLocationError(undefined);
-
-    try {
-      const { Accuracy, getCurrentPositionAsync, requestForegroundPermissionsAsync } = await import('expo-location');
-      const permission = await requestForegroundPermissionsAsync();
-      if (!permission.granted) {
-        setUserLocation(undefined);
-        setLocationError('Allow location access in your settings, then try again.');
-        return;
-      }
-
-      const { coords } = await getCurrentPositionAsync({ accuracy: Accuracy.Balanced });
-      setUserLocation([coords.longitude, coords.latitude]);
-    } catch {
-      setUserLocation(undefined);
-      setLocationError('Couldn’t get your location. Check your location settings and try again.');
-    } finally {
-      setFindingLocation(false);
-    }
+  function selectStart(point: Coordinates) {
+    if (targetId && choosingStart) setManualStart({ destinationId: targetId, point });
   }
 
   return (
@@ -92,15 +83,23 @@ export default function MapScreen() {
           ) : (
             <Pressable
               accessibilityRole="button"
-              accessibilityState={{ busy: findingLocation, disabled: findingLocation }}
-              disabled={findingLocation}
-              onPress={locateUser}
-              style={({ pressed }) => [styles.locationButton, (pressed || findingLocation) && styles.dimmed]}>
-              <Text style={typography.action}>{findingLocation ? 'Finding location…' : 'My location'}</Text>
+              accessibilityState={{ busy: tracking, disabled: tracking }}
+              disabled={tracking}
+              onPress={() => { void start(); }}
+              style={({ pressed }) => [styles.locationButton, (pressed || tracking) && styles.dimmed]}>
+              <Text style={typography.action}>{tracking ? 'Finding location…' : 'My location'}</Text>
             </Pressable>
           )}
         </View>
         {!directionsTo && locationError && <Text accessibilityRole="alert" style={typography.body}>{locationError}</Text>}
+        {!usingManualStart && canImproveAccuracy && (
+          <Pressable accessibilityRole="button" onPress={() => { void start(targetId, true); }} style={styles.retry}>
+            <Text style={typography.action}>Improve Android location accuracy</Text>
+          </Pressable>
+        )}
+        {!directionsTo && !locationError && locatedPosition?.notice && (
+          <Text accessibilityLiveRegion="polite" style={typography.body}>{locatedPosition.notice}</Text>
+        )}
         {!directionsTo && catalogStatus === 'ready' && destinationMap.pins.length === 0 && (
           <Text style={typography.body}>No destination pins to show.</Text>
         )}
@@ -127,15 +126,30 @@ export default function MapScreen() {
                 </Pressable>
               </View>
             )}
-            {targetId && !directionsError && !route.line && (
+            {targetId && !choosingStart && !directionsError && !route.line && (
               <Text accessibilityLiveRegion="polite" style={typography.body}>
                 {route.loading ? 'Drawing route…' : tracking ? 'Finding your location…' : 'Directions paused.'}
               </Text>
             )}
-            {targetId && !tracking && !directionsError && (
+            {targetId && !usingManualStart && !tracking && !directionsError && (
               <Pressable accessibilityRole="button" onPress={retryDirections} style={styles.retry}>
                 <Text style={typography.action}>Resume directions</Text>
               </Pressable>
+            )}
+            {targetId && (!route.line || usingManualStart) && !choosingStart && (
+              <Pressable accessibilityRole="button" onPress={() => setManualStart({ destinationId: targetId })} style={styles.retry}>
+                <Text style={typography.action}>{usingManualStart ? 'Change starting point' : 'Choose starting point on map'}</Text>
+              </Pressable>
+            )}
+            {usingManualStart && (
+              <View>
+                <Text accessibilityLiveRegion="polite" style={typography.body}>
+                  {choosingStart ? 'Tap the map where you want to start.' : 'Route starts at your selected point.'}
+                </Text>
+                <Pressable accessibilityRole="button" onPress={() => setManualStart(undefined)} style={styles.retry}>
+                  <Text style={typography.action}>Use my location</Text>
+                </Pressable>
+              </View>
             )}
             {route.line && usesFossgisRouting && (
               <View style={styles.attribution}>
@@ -149,8 +163,11 @@ export default function MapScreen() {
       <DestinationMap
         destinations={destinationMap}
         onSelectDestination={openDestination}
-        userLocation={directionsTo ? (isTrackingTarget ? location ?? undefined : undefined) : userLocation}
+        onSelectStart={choosingStart ? selectStart : undefined}
+        userLocation={mapLocation}
+        locationLabel={manual?.point ? 'Selected starting point' : undefined}
         routeLine={route.line}
+        routeBounds={routeBounds}
       />
     </SafeAreaView>
   );

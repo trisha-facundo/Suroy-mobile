@@ -1,8 +1,9 @@
 import { Image } from 'expo-image';
+import { getPendingResultAsync, launchImageLibraryAsync, type ImagePickerAsset } from 'expo-image-picker';
 import { router, useFocusEffect } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SymbolView } from 'expo-symbols';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Alert,
   Keyboard,
@@ -17,6 +18,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { ProfileAvatar } from '@/components/ProfileAvatar';
 import {
   SuroyColors as colors,
   SuroyLayout as layout,
@@ -26,31 +28,68 @@ import {
 import { useProfile } from '@/hooks/use-profile';
 
 export default function EditProfileScreen() {
-  const { profile, updateName } = useProfile();
+  const { profile, photoUrl, updateName, updatePhoto } = useProfile();
   const [nameDraft, setName] = useState<string>();
+  const [photoDraft, setPhoto] = useState<ImagePickerAsset>();
+  const [photoError, setPhotoError] = useState('');
   const name = nameDraft ?? profile.fullName;
   const [saving, setSaving] = useState(false);
   const saveStarted = useRef(false);
   const focused = useRef(false);
   const cleanName = name.trim();
+  const nameChanged = cleanName !== profile.fullName;
+  const disabled = saving || !cleanName || (!nameChanged && !photoDraft);
 
   useFocusEffect(useCallback(() => {
     focused.current = true;
     return () => { focused.current = false; };
   }, []));
 
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    let active = true;
+    void getPendingResultAsync().then((result) => {
+      if (!active || !result) return;
+      if ('code' in result) setPhotoError('Couldn’t open your photo. Please try again.');
+      else if (!result.canceled) setPhoto(result.assets[0]);
+    }).catch(() => {
+      if (active) setPhotoError('Couldn’t open your photo. Please try again.');
+    });
+    return () => { active = false; };
+  }, []);
+
   function goBack() {
     if (router.canGoBack()) router.back();
     else router.replace('/profile');
   }
 
+  async function choosePhoto() {
+    if (saveStarted.current) return;
+    setPhotoError('');
+    try {
+      const result = await launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.75 });
+      if (!result.canceled) setPhoto(result.assets[0]);
+    } catch {
+      setPhotoError('Couldn’t open your photo library. Please try again.');
+    }
+  }
+
   async function save() {
-    if (!cleanName || cleanName === profile.fullName || saveStarted.current) return;
+    if (disabled || saveStarted.current) return;
     saveStarted.current = true;
     setSaving(true);
+    setPhotoError('');
     Keyboard.dismiss();
     try {
-      await updateName(cleanName);
+      if (nameChanged) await updateName(cleanName);
+      if (photoDraft) {
+        try {
+          await updatePhoto(photoDraft);
+        } catch (error) {
+          setPhotoError(error instanceof Error ? error.message : 'Couldn’t upload your photo. Please try again.');
+          return;
+        }
+      }
       if (focused.current) goBack();
     } catch {
       if (focused.current) Alert.alert('Could not save changes. Please try again.');
@@ -59,8 +98,6 @@ export default function EditProfileScreen() {
       setSaving(false);
     }
   }
-
-  const disabled = saving || !cleanName || cleanName === profile.fullName;
 
   return (
     <View style={styles.background}>
@@ -85,6 +122,13 @@ export default function EditProfileScreen() {
                   accessible={false}
                 />
               </Pressable>
+            </View>
+            <View style={styles.photo}>
+              <ProfileAvatar initials={profile.initials} photoUrl={photoDraft?.uri ?? photoUrl} />
+              <Pressable accessibilityRole="button" onPress={choosePhoto} disabled={saving} style={styles.photoButton}>
+                <Text style={typography.action}>{photoUrl || photoDraft ? 'Change photo' : 'Choose profile photo'}</Text>
+              </Pressable>
+              {!!photoError && <Text accessibilityRole="alert" style={styles.photoError}>{photoError}</Text>}
             </View>
             <View style={styles.field}>
               <Text style={styles.label}>Name</Text>
@@ -129,6 +173,9 @@ const styles = StyleSheet.create({
   header: { minHeight: 54, alignItems: 'center', paddingHorizontal: 44, marginBottom: 8 },
   title: { ...typography.pageTitle, fontSize: 20, textAlign: 'center' },
   back: { position: 'absolute', left: 0, top: 0, width: 44, height: 44, justifyContent: 'center' },
+  photo: { alignItems: 'center', gap: 4 },
+  photoButton: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 12 },
+  photoError: { ...typography.body, color: '#B44343', textAlign: 'center' },
   field: { gap: 8 },
   label: { ...typography.body, color: colors.secondary, fontSize: 15 },
   input: {

@@ -60,7 +60,7 @@ const popularPlaces = destinations.filter(({ id }) => ['waterfall', 'beach', 'fo
 
 export const demoCatalog: DestinationCatalog = {
   destinations,
-  featuredDestination,
+  featuredDestinations: [featuredDestination],
   popularPlaces,
   tripPlaces: [popularPlaces[0], featuredDestination, ...popularPlaces.slice(1)],
 };

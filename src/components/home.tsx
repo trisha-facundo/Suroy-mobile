@@ -2,8 +2,8 @@ import { Image, type ImageSource } from 'expo-image';
 import { Link } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SymbolView } from 'expo-symbols';
-import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useRef, useState } from 'react';
+import { FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { FavoriteButton } from '@/components/FavoriteButton';
@@ -12,6 +12,7 @@ import { suroyVisuals } from '@/constants/suroy-visuals';
 import { SuroyColors as colors } from '@/constants/theme';
 import type { Destination } from '@/data/destinations';
 import { useDestinationCatalog } from '@/hooks/use-destination-catalog';
+import { useProfile } from '@/hooks/use-profile';
 
 const gutter = 24;
 const categoryGap = 8;
@@ -25,14 +26,15 @@ const photos = {
 } satisfies Record<string, ImageSource | number>;
 
 const categories = [
-  { name: 'Adventure', image: photos.waterfall, selected: true },
+  { name: 'Adventure', image: photos.waterfall, highlighted: true },
   { name: 'Nature', image: photos.mountain },
   { name: 'Resorts', image: photos.beach },
   { name: 'Food & Stay', image: photos.forest },
 ];
 
 export default function Home() {
-  const { catalog: { featuredDestination, popularPlaces } } = useDestinationCatalog();
+  const { catalog: { destinations, featuredDestinations, popularPlaces } } = useDestinationCatalog();
+  const homeDestination = featuredDestinations[0] ?? destinations[0];
   const [contentWidth, setContentWidth] = useState(0);
   // Keep cards legible on narrow screens. The horizontal list can scroll when they do not fit.
   const totalCategoryGaps = (categories.length - 1) * categoryGap;
@@ -45,17 +47,9 @@ export default function Home() {
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         <View style={styles.content}>
           <HomeHeader />
-          {featuredDestination && <View>
-            <FeaturedDestinationCard featuredDestination={featuredDestination} />
-            <View
-              accessible
-              accessibilityLabel="Featured destination 1 of 3"
-              style={styles.indicators}>
-              <View style={[styles.dot, styles.activeDot]} />
-              <View style={styles.dot} />
-              <View style={styles.dot} />
-            </View>
-          </View>}
+          {featuredDestinations.length > 1
+            ? <FeaturedDestinationCarousel destinations={featuredDestinations} />
+            : homeDestination && <FeaturedDestinationCard featuredDestination={homeDestination} />}
           <View style={styles.section}>
             <Text accessibilityRole="header" style={[styles.sectionTitle, suroyVisuals.title]}>Categories</Text>
             <ScrollView
@@ -81,10 +75,71 @@ export default function Home() {
 }
 
 function HomeHeader() {
+  const { profile } = useProfile();
+  const fullName = profile.fullName.trim();
+  const greetingName = fullName && fullName !== profile.email ? fullName : 'Traveler';
+
   return (
     <View style={styles.header}>
-      <Text style={[styles.greeting, suroyVisuals.title]}>Madayaw nga Adlaw, User!</Text>
+      <Text style={[styles.greeting, suroyVisuals.title]}>Madayaw nga Adlaw, {greetingName}!</Text>
       <Text accessibilityRole="header" style={[styles.heading, suroyVisuals.title]}>Where do you want to go?</Text>
+    </View>
+  );
+}
+
+function FeaturedDestinationCarousel({ destinations }: { destinations: readonly Destination[] }) {
+  const list = useRef<FlatList<Destination>>(null);
+  const [width, setWidth] = useState(0);
+  const [page, setPage] = useState(0);
+  const selectedPage = Math.min(page, destinations.length - 1);
+  const indicatorCount = Math.min(destinations.length, 5);
+  const firstIndicator = Math.max(0, Math.min(selectedPage - 2, destinations.length - indicatorCount));
+
+  return (
+    <View onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width)}>
+      {width > 0 && (
+        <>
+          <FlatList
+            key={`${width}:${destinations.length}`}
+            ref={list}
+            data={destinations}
+            horizontal
+            pagingEnabled
+            showsHorizontalScrollIndicator={false}
+            keyExtractor={(destination) => destination.id}
+            initialScrollIndex={selectedPage}
+            getItemLayout={(_, index) => ({ length: width, offset: width * index, index })}
+            onScroll={({ nativeEvent }) => {
+              const index = Math.round(nativeEvent.contentOffset.x / width);
+              setPage(Math.max(0, Math.min(index, destinations.length - 1)));
+            }}
+            scrollEventThrottle={16}
+            renderItem={({ item }) => (
+              <View style={[styles.slide, { width }]}>
+                <FeaturedDestinationCard featuredDestination={item} />
+              </View>
+            )}
+          />
+          <View style={styles.indicators}>
+            {destinations.slice(firstIndicator, firstIndicator + indicatorCount).map((destination, index) => {
+              const targetPage = firstIndicator + index;
+              const selected = targetPage === selectedPage;
+              return (
+                <Pressable
+                  key={destination.id}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${destination.name}, featured destination ${targetPage + 1} of ${destinations.length}`}
+                  accessibilityState={{ selected }}
+                  aria-pressed={selected}
+                  onPress={() => list.current?.scrollToIndex({ index: targetPage, animated: true })}
+                  style={styles.indicator}>
+                  <View style={[styles.dot, selected && styles.activeDot]} />
+                </Pressable>
+              );
+            })}
+          </View>
+        </>
+      )}
     </View>
   );
 }
@@ -95,8 +150,8 @@ function FeaturedDestinationCard({ featuredDestination }: { featuredDestination:
       <Pressable style={StyleSheet.flatten([styles.featuredCard, suroyVisuals.glass, suroyVisuals.container])}>
         <Image source={featuredDestination.image} contentFit="cover" style={styles.featuredImage} />
         <View style={styles.featuredText}>
-          <Text style={styles.featuredTitle}>{featuredDestination.name}</Text>
-          <Text style={styles.description}>{featuredDestination.description}</Text>
+          <Text numberOfLines={2} style={styles.featuredTitle}>{featuredDestination.name}</Text>
+          <Text numberOfLines={5} style={styles.description}>{featuredDestination.description}</Text>
           <View style={[styles.details, suroyVisuals.button]}>
             <Text style={styles.buttonText}>Details</Text>
             <SymbolView name={{ ios: 'arrow.right', android: 'arrow_forward', web: 'arrow_forward' }}
@@ -110,17 +165,19 @@ function FeaturedDestinationCard({ featuredDestination }: { featuredDestination:
 
 function CategoryCard({ category, width }: { category: (typeof categories)[number]; width: number }) {
   return (
-    <View
-      accessible
-      accessibilityState={{ selected: category.selected ?? false }}
-      style={[styles.categoryCard, suroyVisuals.container, { width }, category.selected && styles.selectedCategory]}>
-      <Image source={category.image} contentFit="cover" style={styles.categoryImage} />
-      <View style={styles.categoryCaption}>
-        <Text style={[styles.categoryLabel, category.selected && styles.selectedCategoryLabel]}>
-          {category.name}
-        </Text>
-      </View>
-    </View>
+    <Link href={{ pathname: '/category', params: { category: category.name } }} asChild>
+      <Pressable
+        accessibilityRole="link"
+        style={StyleSheet.flatten([styles.categoryCard, suroyVisuals.container, { width },
+          category.highlighted && styles.selectedCategory])}>
+        <Image source={category.image} contentFit="cover" style={styles.categoryImage} />
+        <View style={styles.categoryCaption}>
+          <Text style={[styles.categoryLabel, category.highlighted && styles.selectedCategoryLabel]}>
+            {category.name}
+          </Text>
+        </View>
+      </Pressable>
+    </Link>
   );
 }
 
@@ -165,6 +222,7 @@ const styles = StyleSheet.create({
   heading: { color: colors.text, fontFamily: 'Montserrat-Bold', fontSize: 14 },
   buttonText: { color: colors.text, fontFamily: 'Montserrat-SemiBold', fontSize: 11 },
   featuredCard: {
+    flexGrow: 1,
     flexDirection: 'row',
     gap: 14,
     padding: 14,
@@ -186,7 +244,9 @@ const styles = StyleSheet.create({
     minHeight: 34,
     marginTop: 'auto',
   },
-  indicators: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 7, marginTop: 15 },
+  slide: { paddingBottom: 2 },
+  indicators: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', marginTop: 4, marginBottom: -6 },
+  indicator: { minWidth: 36, height: 32, justifyContent: 'center', alignItems: 'center' },
   dot: { width: 5, height: 5, borderRadius: 3, backgroundColor: colors.dot },
   activeDot: { width: 22, backgroundColor: colors.orange },
   section: { gap: 12 },

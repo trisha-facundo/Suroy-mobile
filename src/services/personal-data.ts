@@ -1,4 +1,4 @@
-import type { Trip } from '@/data/trips';
+import type { NewTrip, Trip } from '@/data/trips';
 
 import { readSupabasePages } from './read-supabase-pages';
 import { supabase } from './supabase-auth';
@@ -78,6 +78,27 @@ export async function saveTrip(userId: string, trip: Trip, signal: AbortSignal) 
   const { error } = await client().rpc('suroy_mobile_update_trip', {
     p_user_id: userId, p_trip_id: trip.id, p_trip_name: trip.name,
     p_travel_date: trip.date || null, p_budget_php: trip.budget, p_destination_ids: trip.destinationIds,
+  }).abortSignal(signal);
+  if (error) throw error;
+}
+
+export async function createTrip(userId: string, trip: NewTrip, requestId: string, signal: AbortSignal): Promise<string> {
+  if (!trip.destinationIds.length || trip.destinationIds.some((id) => !numericId.test(id))) {
+    throw new Error('Select at least one published destination.');
+  }
+  const { data, error } = await client().rpc('suroy_mobile_create_trip', {
+    p_user_id: userId, p_trip_name: trip.name, p_travel_date: trip.date,
+    p_budget_php: trip.budget, p_destination_ids: trip.destinationIds, p_request_id: requestId,
+  }).abortSignal(signal);
+  if (error) throw error;
+  if (typeof data !== 'string' || !data) throw new Error('No trip ID was returned.');
+  return data;
+}
+
+export async function saveTripDestination(tripId: string, destinationId: string, signal: AbortSignal) {
+  if (!numericId.test(destinationId)) throw new Error('A real destination ID is required.');
+  const { error } = await client().rpc('suroy_mobile_add_trip_destination', {
+    p_trip_id: tripId, p_destination_id: destinationId,
   }).abortSignal(signal);
   if (error) throw error;
 }

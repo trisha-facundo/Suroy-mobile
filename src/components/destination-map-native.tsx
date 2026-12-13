@@ -14,7 +14,8 @@ const zoomButtons = [
   { label: 'Zoom out', symbol: '−', step: -1, limit: minMapZoom },
 ] as const;
 
-export default function NativeDestinationMap({ destinations, onSelectDestination, routeLine, userLocation }: DestinationMapProps) {
+export default function NativeDestinationMap({ destinations, onSelectDestination, onSelectStart,
+  routeLine, routeBounds, userLocation, locationLabel = 'Your location' }: DestinationMapProps) {
   const camera = useRef<CameraRef>(null);
   const fittedAttempt = useRef<number>(-1);
   const [status, setStatus] = useState<MapStatus>('loading');
@@ -39,6 +40,12 @@ export default function NativeDestinationMap({ destinations, onSelectDestination
     }
   }, [attempt, destinations.bounds, status, userLocation]);
 
+  useEffect(() => {
+    if (status === 'ready' && routeBounds) {
+      camera.current?.fitBounds(routeBounds, { padding: { top: 56, right: 62, bottom: 56, left: 48 }, duration: 450 });
+    }
+  }, [routeBounds, status]);
+
   function changeZoom(step: number) {
     const nextZoom = Math.max(minMapZoom, Math.min(maxMapZoom, zoom + step));
     camera.current?.zoomTo(nextZoom, { duration: 0 });
@@ -59,6 +66,7 @@ export default function NativeDestinationMap({ destinations, onSelectDestination
         androidView="texture"
         mapStyle={mapStyleUrl}
         attribution
+        onPress={onSelectStart && (({ nativeEvent }) => onSelectStart(nativeEvent.lngLat))}
         onRegionDidChange={({ nativeEvent }) => setZoom(nativeEvent.zoom)}
         onDidFinishLoadingMap={() => setStatus('ready')}
         onDidFailLoadingMap={() => setStatus('failed')}>
@@ -77,15 +85,15 @@ export default function NativeDestinationMap({ destinations, onSelectDestination
             accessible
             accessibilityRole="button"
             accessibilityLabel={name}
-            onPress={() => onSelectDestination(id)}>
+            onPress={() => onSelectStart ? onSelectStart(coordinates) : onSelectDestination(id)}>
             <View style={styles.destinationPinHitArea}>
               <Pin color={color} />
             </View>
           </Marker>
         ))}
         {userLocation && (
-          <ViewAnnotation id="user-location" lngLat={userLocation} anchor="bottom" title="Your location">
-            <View accessible accessibilityLabel="Your location">
+          <ViewAnnotation id="user-location" lngLat={userLocation} anchor="bottom" title={locationLabel}>
+            <View accessible accessibilityLabel={locationLabel}>
               <Pin color={userLocationPinColor} />
             </View>
           </ViewAnnotation>

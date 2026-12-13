@@ -1,8 +1,8 @@
 import { createContext, useContext, type PropsWithChildren } from 'react';
 
 import { demoTrips } from '@/data/demo-trips';
-import type { Trip } from '@/data/trips';
-import { deleteTrip, fetchTrips, saveTrip } from '@/services/personal-data';
+import type { NewTrip, Trip } from '@/data/trips';
+import { createTrip as persistTrip, deleteTrip, fetchTrips, saveTrip, saveTripDestination } from '@/services/personal-data';
 
 import { useAccountRecords } from './use-account-records';
 import { useAuth } from './use-auth';
@@ -13,6 +13,8 @@ export type { Trip } from '@/data/trips';
 type TripContextValue = {
   trips: Trip[];
   loading: boolean;
+  createTrip: (trip: NewTrip, requestId: string) => Promise<void>;
+  addDestination: (tripId: string, destinationId: string) => Promise<void>;
   updateTrip: (trip: Trip) => Promise<void>;
   removeTrip: (tripId: string) => Promise<void>;
 };
@@ -26,10 +28,30 @@ export function TripProvider({ children }: PropsWithChildren) {
   const records = useAccountRecords(userId, userId && isDemoCatalog ? demoTrips : emptyTrips,
     isDemoCatalog ? undefined : fetchTrips);
 
+  async function createTrip(draft: NewTrip, requestId: string) {
+    if (!userId) throw new Error('Account changed.');
+    let id = `demo-${requestId}`;
+    await records.mutate(userId, (trips) => trips.some((trip) => trip.id === id) ? trips : [...trips, { ...draft, id }],
+      async (ownerId, signal) => {
+        id = await persistTrip(ownerId, draft, requestId, signal);
+      });
+  }
+
   async function updateTrip(updatedTrip: Trip) {
     if (!userId) throw new Error('Account changed.');
     await records.mutate(userId, (trips) => trips.map((trip) => trip.id === updatedTrip.id ? updatedTrip : trip),
       (ownerId, signal) => saveTrip(ownerId, updatedTrip, signal));
+  }
+
+  async function addDestination(tripId: string, destinationId: string) {
+    if (!userId || !records.currentValue(userId).some(({ id }) => id === tripId)) {
+      throw new Error('Trip unavailable.');
+    }
+    await records.mutate(userId, (trips) => trips.map((trip) =>
+      trip.id === tripId && !trip.destinationIds.includes(destinationId)
+        ? { ...trip, destinationIds: [...trip.destinationIds, destinationId] }
+        : trip),
+    (_ownerId, signal) => saveTripDestination(tripId, destinationId, signal));
   }
 
   async function removeTrip(tripId: string) {
@@ -38,7 +60,7 @@ export function TripProvider({ children }: PropsWithChildren) {
       (ownerId, signal) => deleteTrip(ownerId, tripId, signal));
   }
 
-  return <TripContext.Provider value={{ trips: records.value, loading: records.loading, updateTrip, removeTrip }}>{children}</TripContext.Provider>;
+  return <TripContext.Provider value={{ trips: records.value, loading: records.loading, createTrip, addDestination, updateTrip, removeTrip }}>{children}</TripContext.Provider>;
 }
 
 export function useTrips() {
