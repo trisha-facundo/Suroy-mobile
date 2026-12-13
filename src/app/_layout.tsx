@@ -30,13 +30,13 @@ export default function RootLayout() {
   return (
     <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
       <AuthProvider service={supabaseAuthService}>
-        <StartupNavigator fontStatus={fontsLoaded ? 'loaded' : fontError ? 'failed' : 'loading'} />
+        <StartupNavigator fontsReady={fontsLoaded || Boolean(fontError)} />
       </AuthProvider>
     </ThemeProvider>
   );
 }
 
-function StartupNavigator({ fontStatus }: { fontStatus: 'loading' | 'loaded' | 'failed' }) {
+function StartupNavigator({ fontsReady }: { fontsReady: boolean }) {
   const { loading, session, guestOnboardingComplete } = useAuth();
   const canBrowse = session !== null || guestOnboardingComplete;
   const [destinationReady, setDestinationReady] = useState(false);
@@ -45,7 +45,7 @@ function StartupNavigator({ fontStatus }: { fontStatus: 'loading' | 'loaded' | '
 
   return (
     <View style={styles.screen}>
-      {fontStatus !== 'loading' && !loading && (
+      {fontsReady && !loading && (
         <View style={styles.screen} onLayout={() => setDestinationReady(true)}
           {...(Platform.OS === 'web' ? { inert: !splashFinished } : {})}
           accessibilityElementsHidden={!splashFinished} aria-hidden={!splashFinished}
@@ -78,7 +78,7 @@ function StartupNavigator({ fontStatus }: { fontStatus: 'loading' | 'loaded' | '
         </View>
       )}
       {!splashFinished && (
-        <StartupSplash fontStatus={fontStatus} destinationReady={!loading && destinationReady} onFinished={finishSplash} />
+        <StartupSplash fontsReady={fontsReady} destinationReady={!loading && destinationReady} onFinished={finishSplash} />
       )}
     </View>
   );
