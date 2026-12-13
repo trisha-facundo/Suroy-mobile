@@ -14,6 +14,8 @@ const fixtures: Destination[] = [
     name: 'Mount Megatong',
     category: 'Adventure',
     location: 'Sitio Talos, Brgy. San Jose',
+    coordinates: [125.5494, 7.5886],
+    drivingAccess: { name: 'Lantawan ni Bakoko trailhead', coordinates: [125.58247, 7.57054] },
     description: 'Mount Megatong is considered a moderate hike that covers 6.1 mi, with an elevation gain of 1,633 ft. It takes about 3.5\u20134 hr to complete.',
     image: require('@/assets/images/home/mountain.jpg'),
     activity: 'Hiking',

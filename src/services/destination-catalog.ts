@@ -17,6 +17,8 @@ export type DestinationCatalogRow = {
   name: string | null;
   category_name: string | null;
   barangay: string | null;
+  latitude?: Numeric;
+  longitude?: Numeric;
   description: string | null;
   image_url: string | null;
   entrance_fee: Numeric;
@@ -35,10 +37,15 @@ function clean(value: string | null | undefined) {
   return typeof value === 'string' ? value.trim() || undefined : undefined;
 }
 
-function nonnegative(value: Numeric) {
+function finiteNumber(value: Numeric | undefined) {
   if (typeof value !== 'number' && (typeof value !== 'string' || !value.trim())) return undefined;
   const number = Number(value);
-  return Number.isFinite(number) && number >= 0 ? number : undefined;
+  return Number.isFinite(number) ? number : undefined;
+}
+
+function nonnegative(value: Numeric) {
+  const number = finiteNumber(value);
+  return number !== undefined && number >= 0 ? number : undefined;
 }
 
 function names(values: string[] | null) {
@@ -67,10 +74,15 @@ export function mapDestinationCatalog(rows: readonly DestinationCatalogRow[]): D
 
     const imageUrl = clean(row.image_url);
     const entranceFee = nonnegative(row.entrance_fee);
+    const latitude = finiteNumber(row.latitude);
+    const longitude = finiteNumber(row.longitude);
     const place: Destination = {
       id, name, entranceFee,
       category: clean(row.category_name) ?? unavailable,
       location: clean(row.barangay) ?? unavailable,
+      coordinates: latitude !== undefined && Math.abs(latitude) <= 90 &&
+        longitude !== undefined && Math.abs(longitude) <= 180 ? [longitude, latitude] : undefined,
+      featured: row.featured ?? undefined,
       description: clean(row.description) ?? unavailable,
       image: imageUrl && /^https:\/\/[^\s]+$/i.test(imageUrl) ? { uri: imageUrl } : undefined,
       tripEntranceFee: entranceFee,
@@ -89,16 +101,27 @@ export function mapDestinationCatalog(rows: readonly DestinationCatalogRow[]): D
 }
 
 export async function fetchDestinationCatalog(signal: AbortSignal): Promise<DestinationCatalog> {
+  if (!supabase) throw new Error('Supabase catalog settings are missing.');
   const db = supabase;
-  if (!db) throw new Error('Supabase catalog settings are missing.');
 
-  const rows = await readSupabasePages(signal, (limit, after) => {
-    const query = db.from('mobile_destination_catalog')
-      .select(`id, name, category_name, barangay, description, image_url, entrance_fee,
-        operating_hours, contact_information, activities, facilities, transportation, featured, is_popular`)
-      .order('destination_id').limit(limit).abortSignal(signal);
-    if (after !== undefined) query.gt('destination_id', after);
-    return query.returns<DestinationCatalogRow[]>();
-  });
-  return mapDestinationCatalog(rows);
+  const columns = `id, name, category_name, barangay, description, image_url, entrance_fee,
+    operating_hours, contact_information, activities, facilities, transportation, featured, is_popular`;
+
+  function readCatalog(fields: string) {
+    return readSupabasePages(signal, (limit, after) => {
+      const query = db.from('mobile_destination_catalog')
+        .select(fields)
+        .order('destination_id').limit(limit).abortSignal(signal);
+      if (after !== undefined) query.gt('destination_id', after);
+      return query.returns<DestinationCatalogRow[]>();
+    });
+  }
+
+  try {
+    return mapDestinationCatalog(await readCatalog(`${columns}, latitude, longitude`));
+  } catch (error) {
+    // Keep older deployments serving the rest of the catalog until the map migration is applied.
+    if (!error || typeof error !== 'object' || !('code' in error) || error.code !== '42703') throw error;
+    return mapDestinationCatalog(await readCatalog(columns));
+  }
 }

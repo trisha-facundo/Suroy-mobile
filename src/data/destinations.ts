@@ -1,5 +1,7 @@
 import type { ImageSource } from 'expo-image';
 
+export type Coordinates = [longitude: number, latitude: number];
+
 export type TransportationOption = {
   type?: string;
   fareMin?: number;
@@ -13,6 +15,9 @@ export type Destination = {
   name: string;
   category: string;
   location: string;
+  coordinates?: Coordinates;
+  drivingAccess?: { name: string; coordinates: Coordinates };
+  featured?: boolean;
   description: string;
   image?: ImageSource | number;
   activity?: string;

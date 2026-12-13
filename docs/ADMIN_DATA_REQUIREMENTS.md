@@ -19,7 +19,7 @@ Use this checklist with the [integration guide](ADMIN_INTEGRATION_GUIDE.md). A r
 - [ ] Verify real names, locations, descriptions, prices and photo rights before publication. The existing mobile layout handles unknown visitor details without made-up values.
 - [ ] Confirm guest catalog reads and linked records are restricted to published rows, including when browsing without an account.
 
-Coordinates and `destination_expenses` are available to the dashboard. The mobile screens currently have no map rendering or expense-based recommendation requirement. Events, announcements, separate saved-place collections, and user-submitted official destinations are outside the existing mobile feature set.
+The Map tab reads dashboard coordinates through the published catalog. Supply both latitude and longitude to display a destination pin. The dashboard continues to manage `destination_expenses`. Events, announcements, separate saved-place collections, and user-submitted official destinations are outside the existing mobile feature set.
 
 ## Private records
 

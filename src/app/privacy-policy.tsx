@@ -22,7 +22,7 @@ const sections = [
   },
   {
     title: 'Your location',
-    text: 'This version of Suroy does not request or use your device location. Location names shown on destination pages are part of the destination information.',
+    text: 'Suroy uses your device location to place a pin when you tap My location and to follow your position while directions are active on the Map tab. The routing provider receives the starting location and destination coordinates to calculate a route. FOSSGIS, the default routing provider, logs routing requests. OpenFreeMap receives requests for tiles covering the area displayed on the map.',
   },
   {
     title: 'Managing your information',

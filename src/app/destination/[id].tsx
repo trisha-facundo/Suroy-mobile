@@ -157,6 +157,7 @@ function DestinationInfoTabs({ destination }: { destination: Destination }) {
 
 function DestinationActionButtons({ destination }: { destination: Destination }) {
   const { requireSession } = useAuth();
+  const canDrive = Boolean(destination.drivingAccess || destination.coordinates);
 
   function addToTrip() {
     requireSession(() => {
@@ -168,7 +169,12 @@ function DestinationActionButtons({ destination }: { destination: Destination })
       <Pressable onPress={addToTrip} accessibilityRole="button" style={[SuroyPrimaryButton.container, styles.action]}>
         <Text style={styles.primaryLabel}>Add to trip</Text>
       </Pressable>
-      <Pressable disabled accessibilityRole="button" style={[styles.action, styles.outline]}>
+      <Pressable
+        disabled={!canDrive}
+        accessibilityRole="button"
+        accessibilityHint={canDrive ? undefined : 'Map coordinates are unavailable for this destination.'}
+        onPress={() => router.navigate({ pathname: '/map', params: { directionsTo: destination.id } })}
+        style={[styles.action, styles.outline, !canDrive && styles.disabled]}>
         <Text style={styles.outlineLabel}>Get directions</Text>
       </Pressable>
     </View>
@@ -214,6 +220,7 @@ const styles = StyleSheet.create({
   action: { minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: layout.cardRadius, padding: 8 },
   primaryLabel: { ...SuroyPrimaryButton.label, fontSize: 14, textAlign: 'center' },
   outline: { borderWidth: 1.5, borderColor: colors.orange },
+  disabled: { opacity: 0.55 },
   outlineLabel: { ...typography.action, fontSize: 14, color: colors.orange, textAlign: 'center' },
   missing: { padding: layout.gutter, gap: 16, alignItems: 'flex-start' },
 });
