@@ -3,7 +3,7 @@ import { Link, router, useFocusEffect, useLocalSearchParams, useNavigation } fro
 import { StatusBar } from 'expo-status-bar';
 import { SymbolView } from 'expo-symbols';
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { Alert, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, BackHandler, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { withScreenTransition } from '@/components/withScreenTransition';
@@ -14,7 +14,7 @@ import ExpoDatePicker from '@expo/ui/community/datetime-picker';
 import { suroyVisuals } from '@/constants/suroy-visuals';
 import { SuroyColors as colors, SuroyLayout as layout, SuroyPrimaryButton, SuroyType as type } from '@/constants/theme';
 import { formatEntranceFee, type Destination } from '@/data/destinations';
-import { estimateTripBudget, formatTripBudget, formatTripDate, localCalendarDate, nearestDestinationFirst } from '@/data/trips';
+import { budgetInputError, parsePesoAmount, estimateTripBudget, formatTripBudget, formatTripDate, hasMissingFares, localCalendarDate, nearestDestinationFirst, parseTravelDate, startOfToday } from '@/data/trips';
 import { useDestinationCatalog } from '@/hooks/use-destination-catalog';
 import { useTripLocation } from '@/hooks/use-trip-location';
 import { useTrips, type Trip } from '@/hooks/use-trips';
@@ -62,6 +62,10 @@ function EditTripForm({ trip, onSave, onDelete }: {
   const { budgetPreference } = useTrips();
   const [name, setName] = useState(trip.name);
   const [date, setDate] = useState(trip.date);
+  const parsedDate = parseTravelDate(date);
+  const today = startOfToday();
+  const dateError = !parsedDate ? 'Enter a valid date in YYYY-MM-DD format.'
+    : date !== trip.date && parsedDate < today ? 'Choose today or a future date.' : '';
   const [budgetOverride, setBudgetOverride] = useState<string | null>();
   const [selectedIds, setSelectedIds] = useState(trip.destinationIds);
   const [adding, setAdding] = useState(false);
@@ -87,6 +91,11 @@ function EditTripForm({ trip, onSave, onDelete }: {
   // A null override follows the estimate, while an empty string clears the saved amount.
   const storedBudget = budgetOverride === null ? estimate.total : trip.budget ?? estimate.total;
   const budget = budgetOverride ?? String(storedBudget ?? '');
+  const savedBudget = parsePesoAmount(budget);
+  const invalidBudget = budget.trim() !== '' && savedBudget === null;
+  const tripName = name.trim();
+  const placeCount = selectedIds.length;
+  const canSave = !!tripName && placeCount > 0 && !dateError && !invalidBudget;
   const availablePlaces = useMemo(() => destinations.filter((place) =>
     !selectedIds.includes(place.id) && (place.name.toLowerCase().includes(search) || place.location.toLowerCase().includes(search))
   ), [destinations, search, selectedIds]);
@@ -96,16 +105,25 @@ function EditTripForm({ trip, onSave, onDelete }: {
     return () => { focused.current = false; };
   }, []));
 
+  const closePicker = useCallback(() => {
+    setAdding(false);
+    setQuery('');
+  }, []);
+
+  useFocusEffect(useCallback(() => {
+    if (!adding || Platform.OS !== 'android') return;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      closePicker();
+      return true;
+    });
+    return () => subscription.remove();
+  }, [adding, closePicker]));
+
   async function save() {
-    if (saving.current) return;
-    const savedBudget = budget.trim() === '' ? null : Number(budget);
-    if (savedBudget !== null && (!Number.isFinite(savedBudget) || savedBudget < 0)) {
-      Alert.alert('Enter a valid budget in Philippine pesos.');
-      return;
-    }
+    if (saving.current || !canSave || (date !== trip.date && parsedDate && parsedDate < startOfToday())) return;
     saving.current = true;
     try {
-      await onSave({ ...trip, name: name.trim(), date, budget: savedBudget, destinationIds: selectedIds });
+      await onSave({ ...trip, name: tripName, date, budget: savedBudget, destinationIds: selectedIds });
       if (focused.current) router.back();
     } catch {
       if (focused.current) Alert.alert('Could not save changes. Please try again.');
@@ -135,7 +153,7 @@ function EditTripForm({ trip, onSave, onDelete }: {
               contentContainerStyle={styles.content}
               keyboardShouldPersistTaps="handled">
               <View style={styles.header}>
-                <MotionPressable accessibilityRole="button" accessibilityLabel="Go back" onPress={() => router.back()} style={styles.back}>
+                <MotionPressable accessibilityRole="button" accessibilityLabel="Go back" onPress={adding ? closePicker : () => router.back()} style={styles.back}>
                   <SymbolView name={{ ios: 'arrow.left', android: 'arrow_back', web: 'arrow_back' }} size={25} tintColor={colors.orange} accessible={false} />
                 </MotionPressable>
                 <Text accessibilityRole="header" style={[styles.title, suroyVisuals.title]}>Edit Trips</Text>
@@ -145,18 +163,22 @@ function EditTripForm({ trip, onSave, onDelete }: {
                   </MotionPressable>
                 )}
               </View>
-              <Field label="Trip name"><TextInput accessibilityLabel="Trip name" value={name} onChangeText={setName} style={styles.input} /></Field>
+              <Field label="Trip name">
+                <TextInput accessibilityLabel="Trip name" value={name} onChangeText={setName} style={styles.input} />
+                {!tripName && <Text accessibilityRole="alert" style={type.label}>Enter a trip name.</Text>}
+              </Field>
               <Field label="When are you going?">
-                <MotionPressable style={[styles.input, styles.date]} onPress={() => { Keyboard.dismiss(); setDraftDate(new Date()); setPickerOpen(true); }}>
+                <MotionPressable style={[styles.input, styles.date]} onPress={() => { Keyboard.dismiss(); setDraftDate(parsedDate && parsedDate >= today ? parsedDate : today); setPickerOpen(true); }}>
                   <SymbolView name={{ ios: 'calendar', android: 'calendar_month', web: 'calendar_month' }} size={20} tintColor={colors.secondary} />
                   <Text style={type.body}>{Platform.OS === 'web' ? date : formatTripDate(date)}</Text>
                 </MotionPressable>
-                {pickerOpen && Platform.OS !== 'web' && <ExpoDatePicker value={draftDate} mode="date" presentation="dialog" onValueChange={(_, value) => changeDate(value)} onDismiss={() => setPickerOpen(false)} />}
+                {pickerOpen && Platform.OS !== 'web' && <ExpoDatePicker value={draftDate} minimumDate={today} mode="date" presentation="dialog" onValueChange={(_, value) => changeDate(value)} onDismiss={() => setPickerOpen(false)} />}
                 {pickerOpen && Platform.OS === 'web' && (
                   <ContentTransition>
-                    <TextInput accessibilityLabel="Date" placeholder="YYYY-MM-DD" style={styles.input} onChangeText={setDate} />
+                    <TextInput accessibilityLabel="Date" value={date} placeholder="YYYY-MM-DD" style={styles.input} onChangeText={setDate} />
                   </ContentTransition>
                 )}
+                {dateError !== '' && <Text accessibilityRole="alert" style={type.label}>{dateError}</Text>}
               </Field>
               <Field label="Budget">
                 <View style={[styles.input, styles.date]}>
@@ -165,20 +187,21 @@ function EditTripForm({ trip, onSave, onDelete }: {
                     accessibilityLabel="Budget"
                     placeholder="Not set"
                     value={budget}
-                    onChangeText={(value) => setBudgetOverride(value.replace(/[^\d.,]/g, '').replace(/,/g, '.'))}
+                    onChangeText={setBudgetOverride}
                     inputMode="decimal"
                     style={styles.budgetInput}
                   />
                 </View>
+                {invalidBudget && <Text accessibilityRole="alert" style={type.label}>{budgetInputError}</Text>}
                 {estimate.total !== null && (
                   <>
                     <Text style={type.label}>
                       {`Estimated for ${people} ${people === 1 ? 'traveler' : 'travelers'} · ${formatTripBudget(estimate.total)}`}
                     </Text>
                     {(estimate.hasMissingCosts || selectedPlaces.length !== selectedIds.length) && (
-                      <Text style={type.label}>The estimate includes known entrance fees and fares only.</Text>
+                      <Text style={type.label}>{hasMissingFares(selectedPlaces) ? 'Missing fares are excluded from this estimate.' : 'The estimate includes known entrance fees and fares only.'}</Text>
                     )}
-                    {(budget === '' || Number(budget) !== estimate.total) && (
+                    {savedBudget !== estimate.total && (
                       <MotionPressable accessibilityRole="button" style={styles.useEstimate}
                         onPress={() => setBudgetOverride(null)}>
                         <Text style={styles.orange}>Use estimate</Text>
@@ -188,14 +211,23 @@ function EditTripForm({ trip, onSave, onDelete }: {
                 )}
               </Field>
               <Text style={styles.heading}>Destinations</Text>
-              <Text style={styles.subtitle}>Tap a destination for details and directions.</Text>
+              {placeCount === 0 ? (
+                <Text accessibilityRole="alert" style={styles.subtitle}>Add at least one destination.</Text>
+              ) : (
+                <Text style={styles.subtitle}>Tap a destination for details and directions.</Text>
+              )}
               <View style={styles.list}>{selectedPlaces.map((place) => <DestinationCard key={place.id} place={place} action="remove" onPress={() => togglePlace(place.id)} />)}</View>
               {!adding ? (
                 <MotionPressable style={styles.outline} onPress={() => setAdding(true)}><Text style={styles.orange}>+ Add Destination</Text></MotionPressable>
               ) : <ContentTransition style={styles.destinationPicker}>
                 <Text style={styles.heading}>Choose your places</Text>
                 <TextInput accessibilityLabel="Search places" placeholder="Search places..." placeholderTextColor={colors.secondary} value={query} onChangeText={setQuery} style={styles.input} />
-                <Text style={styles.count}>{selectedIds.filter((id) => !trip.destinationIds.includes(id)).length} places selected</Text>
+                <Text style={styles.count}>{placeCount} {placeCount === 1 ? 'place' : 'places'} selected</Text>
+                {availablePlaces.length === 0 && (
+                  <Text accessibilityLiveRegion="polite" style={styles.subtitle}>
+                    {search ? 'No matching places.' : 'No more places available.'}
+                  </Text>
+                )}
                 <View style={styles.list}>{availablePlaces.map((place) => <DestinationCard key={place.id} place={place} action="add" onPress={() => togglePlace(place.id)} />)}</View>
               </ContentTransition>}
               <View style={styles.actions}>
@@ -206,6 +238,7 @@ function EditTripForm({ trip, onSave, onDelete }: {
                 )}
                 <MotionPressable
                   accessibilityRole="button"
+                  disabled={!canSave}
                   onPress={save}
                   style={[SuroyPrimaryButton.container, styles.save, adding && styles.saveExpanded]}>
                   <Text style={SuroyPrimaryButton.label}>Save Changes</Text>
@@ -229,7 +262,7 @@ function DestinationCard({ place, action, onPress }: { place: Destination; actio
     <>
       <Image source={place.image} contentFit="cover" style={styles.photo} />
       <View style={styles.details}>
-        <Text numberOfLines={1} style={type.cardTitle}>{place.name}</Text>
+        <Text style={type.cardTitle}>{place.name}</Text>
         <View style={styles.location}>
           <SymbolView name={{ ios: 'mappin.circle', android: 'location_on', web: 'location_on' }}
             size={13} tintColor={colors.secondary} accessible={false} />

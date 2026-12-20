@@ -1,14 +1,14 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useMemo } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { useCallback, useMemo, useState } from 'react';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ContentTransition } from '@/components/ContentTransition';
 import { withScreenTransition } from '@/components/withScreenTransition';
 import { MotionPressable } from '@/components/MotionPressable';
 import { DestinationMap } from '@/components/destination-map';
-import { getDestinationMapData, getRouteBounds } from '@/components/destination-map-shared';
+import { getDestinationMapData, getRouteBounds, groupPins, initialMapView, type DestinationMapData } from '@/components/destination-map-shared';
 import { ExternalLink } from '@/components/external-link';
 import { SuroyColors as colors, SuroyLayout as layout, SuroyType as typography } from '@/constants/theme';
 import type { Coordinates } from '@/data/destinations';
@@ -29,6 +29,28 @@ function MapScreen() {
     locationError, canImproveAccuracy, start, stop, stopDirections,
   } = useMapNavigation();
   const destinationMap = useMemo(() => getDestinationMapData(destinations, target), [destinations, target]);
+  const [zoom, setZoom] = useState(initialMapView.zoom);
+  const [choices, setChoices] = useState<DestinationMapData['pins']>([]);
+  const groups = useMemo(() => {
+    // Anchor the destination's group at the route endpoint, including road access pins.
+    const pins = targetId ? [
+      ...destinationMap.pins.filter((pin) => pin.id === targetId).reverse(),
+      ...destinationMap.pins.filter((pin) => pin.id !== targetId),
+    ] : destinationMap.pins;
+    return groupPins(pins, zoom);
+  }, [destinationMap.pins, targetId, zoom]);
+  const displayMap = useMemo(() => ({
+    bounds: destinationMap.bounds,
+    pins: groups.map(([first, ...others]) => others.length ? {
+      ...first, count: others.length + 1, name: (others.length + 1) + ' nearby destinations',
+    } : first),
+  }), [destinationMap.bounds, groups]);
+  const selectPin = useCallback((markerId: string) => {
+    const group = groups.find(([first]) => first.markerId === markerId);
+    if (!group) return;
+    if (group.length > 1) setChoices(group);
+    else openDestination(group[0].id);
+  }, [groups]);
   const routeBounds = useMemo(() => getRouteBounds(route.line), [route.line]);
   const directionsError = (usingManualStart ? null : locationError) ?? route.error;
   const arrivalGap = route.arrivalGapMeters;
@@ -155,19 +177,42 @@ function MapScreen() {
         )}
       </View>
       <DestinationMap
-        destinations={destinationMap}
-        onSelectDestination={openDestination}
+        destinations={displayMap}
+        onZoomChange={setZoom}
+        onSelectDestination={selectPin}
         onSelectStart={choosingStart ? selectStart : undefined}
         userLocation={mapLocation}
         locationLabel={manual?.point ? 'Selected starting point' : undefined}
         routeLine={route.line}
         routeBounds={routeBounds}
+        routeKey={directionsTo ? JSON.stringify([directionsTo, manual?.point]) : undefined}
       />
+      <Modal transparent visible={choices.length > 0} onRequestClose={() => setChoices([])}>
+        <View style={styles.overlay}>
+          <View style={styles.chooser}>
+            <Text accessibilityRole="header" style={typography.cardTitle}>Nearby destinations</Text>
+            <ScrollView>
+              {choices.map(({ id, markerId, name, coordinates }) => (
+                <Pressable key={markerId} accessibilityRole="button" style={styles.choice}
+                  onPress={() => { setChoices([]); if (choosingStart) selectStart(coordinates); else openDestination(id); }}>
+                  <Text style={typography.body}>{name}</Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+            <Pressable accessibilityRole="button" style={styles.choice} onPress={() => setChoices([])}>
+              <Text style={typography.action}>Cancel</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
+  overlay: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#0006', padding: layout.gutter },
+  chooser: { width: '100%', maxWidth: layout.maxWidth, maxHeight: '75%', padding: 16, backgroundColor: colors.card, borderRadius: layout.cardRadius },
+  choice: { minHeight: 44, justifyContent: 'center', paddingVertical: 8 },
   screen: { flex: 1, backgroundColor: colors.background },
   header: {
     paddingHorizontal: layout.gutter,

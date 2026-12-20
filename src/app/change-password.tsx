@@ -3,7 +3,9 @@ import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SymbolView } from 'expo-symbols';
-import { useState } from 'react';
+import { changePassword } from '@/services/change-password';
+import { supabase } from '@/services/supabase-auth';
+import { useRef, useState } from 'react';
 import {
   Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
@@ -21,6 +23,17 @@ function ChangePasswordScreen() {
   const [confirmation, setConfirmation] = useState('');
   const [submitted, setSubmitted] = useState(false);
 
+  const pending = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const [feedback, setFeedback] = useState('');
+
+  function edit(setValue: (value: string) => void) {
+    return (value: string) => {
+      setFeedback('');
+      setValue(value);
+    };
+  }
+
   const ready = Boolean(current && next && confirmation && next === confirmation);
 
   let confirmationError: string | undefined;
@@ -35,9 +48,39 @@ function ChangePasswordScreen() {
     else router.replace('/profile');
   }
 
-  function submit() {
+  async function submit() {
+    if (pending.current) return;
     Keyboard.dismiss();
     setSubmitted(true);
+    if (!ready) return;
+    if (current === next) {
+      setFeedback('Choose a different new password.');
+      return;
+    }
+    if (!supabase) {
+      setFeedback('Account access is unavailable in this build.');
+      return;
+    }
+    pending.current = true;
+    setBusy(true);
+    setFeedback('');
+    try {
+      const error = await changePassword(supabase.auth, current, next);
+      if (error) {
+        setFeedback(error);
+        return;
+      }
+      setSubmitted(false);
+      setCurrent('');
+      setNext('');
+      setConfirmation('');
+      setFeedback('Password changed successfully.');
+    } catch {
+      setFeedback('Could not confirm the password change. Check your connection and try again.');
+    } finally {
+      pending.current = false;
+      setBusy(false);
+    }
   }
 
   return (
@@ -60,22 +103,22 @@ function ChangePasswordScreen() {
                   size={25} tintColor={colors.orange} accessible={false} />
               </Pressable>
             </View>
-            <PasswordField label="Current Password" value={current} onChange={setCurrent}
+            <PasswordField label="Current Password" value={current} disabled={busy} onChange={edit(setCurrent)}
               error={submitted && !current ? 'Enter your current password.' : undefined} />
-            <PasswordField label="New Password" value={next} onChange={setNext}
+            <PasswordField label="New Password" value={next} disabled={busy} onChange={edit(setNext)}
               error={submitted && !next ? 'Enter a new password.' : undefined} />
             <PasswordField
               label="Confirm New Password"
               value={confirmation}
-              onChange={setConfirmation}
+              disabled={busy} onChange={edit(setConfirmation)}
               error={confirmationError}
             />
-            <Pressable accessibilityRole="button" onPress={submit} style={[SuroyPrimaryButton.container, styles.submit]}>
-              <Text style={styles.submitLabel}>Change Password</Text>
+            <Pressable accessibilityRole="button" disabled={busy} onPress={submit} style={[SuroyPrimaryButton.container, styles.submit]}>
+              <Text style={styles.submitLabel}>{busy ? 'Changing password...' : 'Change Password'}</Text>
             </Pressable>
-            {submitted && ready && (
+            {feedback !== '' && (
               <Text accessibilityLiveRegion="polite" accessibilityRole="alert" style={styles.feedback}>
-                Password changes are unavailable in this build.
+                {feedback}
               </Text>
             )}
           </ScrollView>
@@ -85,7 +128,8 @@ function ChangePasswordScreen() {
   );
 }
 
-function PasswordField({ label, value, onChange, error }: {
+function PasswordField({ label, value, onChange, error, disabled }: {
+  disabled: boolean;
   label: string;
   value: string;
   onChange: (value: string) => void;
@@ -97,6 +141,7 @@ function PasswordField({ label, value, onChange, error }: {
       <Text style={styles.label}>{label}</Text>
       <View style={styles.fieldOutline}>
         <TextInput
+          editable={!disabled}
           accessibilityLabel={label}
           autoCapitalize="none"
           autoCorrect={false}

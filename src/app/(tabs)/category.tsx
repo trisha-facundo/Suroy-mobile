@@ -30,12 +30,15 @@ function CategoryScreen() {
     if (!categories.has(key)) categories.set(key, place.category);
   }
   const selectedCategory = categories.get(typeof category === 'string' ? category.trim().toLowerCase() : '');
-  const visibleDestinations = selectedCategory
-    ? destinations.filter((place) => place.category.toLowerCase() === selectedCategory.toLowerCase())
-    : destinations;
+  const [search, setSearch] = useState('');
+  const query = search.trim().toLowerCase();
+  const visibleDestinations = destinations.filter((place) =>
+    (!selectedCategory || place.category.toLowerCase() === selectedCategory.toLowerCase()) &&
+    (!query || place.name.toLowerCase().includes(query) || place.location.toLowerCase().includes(query))
+  );
   const emptyMessage = status === 'loading' ? 'Loading destinations…' : status === 'error'
     ? 'Couldn’t load destinations.'
-    : selectedCategory ? `No destinations in ${selectedCategory} yet.` : 'No destinations available yet.';
+    : query ? 'No matching destinations.' : selectedCategory ? `No destinations in ${selectedCategory} yet.` : 'No destinations available yet.';
   const { budgetPreference, saveBudgetPreference } = useTrips();
   const [budgetVisible, setBudgetVisible] = useState(false);
 
@@ -52,6 +55,8 @@ function CategoryScreen() {
         renderItem={({ item }) => <DestinationGridCard destination={item} />}
         ListHeaderComponent={
           <CategoryHeader
+            search={search}
+            onSearchChange={setSearch}
             categories={[...categories.values()]}
             selectedCategory={selectedCategory}
             onBudgetPress={() => setBudgetVisible(true)}
@@ -73,7 +78,9 @@ function CategoryScreen() {
   );
 }
 
-function CategoryHeader({ categories, selectedCategory, onBudgetPress }: {
+function CategoryHeader({ search, onSearchChange, categories, selectedCategory, onBudgetPress }: {
+  search: string;
+  onSearchChange: (text: string) => void;
   categories: string[];
   selectedCategory?: string;
   onBudgetPress: () => void;
@@ -92,6 +99,8 @@ function CategoryHeader({ categories, selectedCategory, onBudgetPress }: {
       <TextInput
         accessibilityLabel="Search"
         placeholder="Search"
+        value={search}
+        onChangeText={onSearchChange}
         placeholderTextColor={colors.secondary}
         returnKeyType="search"
         style={[styles.search, suroyVisuals.glass]}
@@ -135,7 +144,7 @@ function DestinationGridCard({ destination }: { destination: Destination }) {
           <Image source={destination.image} contentFit="cover" style={styles.image} />
           <View style={styles.cardCaption}>
             <View style={styles.cardText}>
-              <Text numberOfLines={1} style={styles.name}>{destination.name}</Text>
+              <Text style={styles.name}>{destination.name}</Text>
               <Text numberOfLines={1} style={styles.location}>{destination.location}</Text>
             </View>
           </View>
@@ -180,8 +189,8 @@ const styles = StyleSheet.create({
   row: { gap, marginBottom: gap },
   card: { flex: 1, minWidth: 0, padding: 8, borderRadius: layout.cardRadius, backgroundColor: colors.card },
   image: { width: '100%', aspectRatio: 1.41, borderRadius: layout.imageRadius, backgroundColor: colors.background },
-  favorite: { position: 'absolute', right: 3, bottom: 4 },
-  cardCaption: { paddingRight: 36, flexDirection: 'row', alignItems: 'center', gap: 5, padding: 3, paddingTop: 7 },
+  favorite: { position: 'absolute', right: 3, top: 3, backgroundColor: colors.card, borderRadius: 22 },
+  cardCaption: { flexDirection: 'row', alignItems: 'center', gap: 5, padding: 3, paddingTop: 7 },
   cardText: { flex: 1, gap: 3, minWidth: 0 },
   name: { ...typography.cardTitle },
   location: { ...typography.caption },

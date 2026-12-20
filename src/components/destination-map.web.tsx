@@ -4,15 +4,16 @@ import { useEffect, useRef, useState } from 'react';
 
 import {
   destinationPinZoom, emptyRoute, initialMapView, MapFrame, mapStyleUrl, maxMapZoom, minMapZoom,
-  routeLayerId, routeLineLayout, routeLinePaint, userLocationPinColor, userLocationZoom,
+  routeLayerId, routeLineLayout, routeLinePaint, useRouteCamera, userLocationPinColor, userLocationZoom,
   type DestinationMapProps, type MapStatus,
 } from '@/components/destination-map-shared';
 
-export function DestinationMap({ destinations, onSelectDestination, onSelectStart,
-  routeLine, routeBounds, userLocation, locationLabel = 'Your location' }: DestinationMapProps) {
+export function DestinationMap({ destinations, onZoomChange, onSelectDestination, onSelectStart,
+  routeLine, routeBounds, routeKey, userLocation, locationLabel = 'Your location' }: DestinationMapProps) {
   const container = useRef<HTMLDivElement>(null);
   const mapView = useRef<{ map: WebMap; locationPin: WebMarker; Marker: typeof WebMarker; fittedDestinations: boolean } | null>(null);
   const [status, setStatus] = useState<MapStatus>('loading');
+  const shouldFrameRoute = useRouteCamera(routeKey, status);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
@@ -47,6 +48,7 @@ export function DestinationMap({ destinations, onSelectDestination, onSelectStar
         loaded = true;
         setStatus('ready');
       });
+      map.on('zoomend', () => { if (map) onZoomChange(map.getZoom()); });
       map.on('error', () => {
         if (!loaded) setStatus('failed');
       });
@@ -63,7 +65,7 @@ export function DestinationMap({ destinations, onSelectDestination, onSelectStar
       mapView.current = null;
       map?.remove();
     };
-  }, [attempt]);
+  }, [attempt, onZoomChange]);
 
   useEffect(() => {
     if (status !== 'ready') return;
@@ -73,15 +75,20 @@ export function DestinationMap({ destinations, onSelectDestination, onSelectStar
   useEffect(() => {
     if (status !== 'ready' || !mapView.current) return;
     const { map, Marker } = mapView.current;
-    const markers = destinations.pins.map(({ id, name, coordinates, color }) => {
-      const marker = new Marker({ color });
+    const markers = destinations.pins.map(({ markerId, name, coordinates, color, count }) => {
+      const badge = count ? document.createElement("div") : undefined;
+      if (badge) {
+        badge.textContent = String(count);
+        badge.style.cssText = "width:36px;height:36px;border-radius:50%;border:2px solid white;color:white;text-align:center;font:bold 15px/36px sans-serif;background:" + color;
+      }
+      const marker = new Marker(badge ? { element: badge } : { color });
       const element = marker.getElement();
       element.setAttribute('role', 'button');
       element.setAttribute('aria-label', name);
       element.title = name;
       element.tabIndex = 0;
       element.style.cursor = 'pointer';
-      const select = () => onSelectStart ? onSelectStart(coordinates) : onSelectDestination(id);
+      const select = () => onSelectStart && !count ? onSelectStart(coordinates) : onSelectDestination(markerId);
       element.addEventListener('click', select);
       element.addEventListener('keydown', (event) => {
         if (event.key === 'Enter' || event.key === ' ') {
@@ -122,17 +129,17 @@ export function DestinationMap({ destinations, onSelectDestination, onSelectStar
       locationPin.getElement().setAttribute('aria-label', locationLabel);
       locationPin.setLngLat(userLocation);
       if (!locationPin.getElement().isConnected) locationPin.addTo(map);
-      map.easeTo({ center: userLocation, zoom: userLocationZoom, duration: 450 });
+      if (!routeKey) map.easeTo({ center: userLocation, zoom: userLocationZoom, duration: 450 });
     } else {
       locationPin.remove();
     }
-  }, [locationLabel, status, userLocation]);
+  }, [locationLabel, routeKey, status, userLocation]);
 
   useEffect(() => {
-    if (status === 'ready' && routeBounds) {
+    if (shouldFrameRoute(routeBounds) && routeBounds) {
       mapView.current?.map.fitBounds(routeBounds, { padding: 48, maxZoom: userLocationZoom, duration: 450 });
     }
-  }, [routeBounds, status]);
+  }, [routeBounds, shouldFrameRoute]);
 
   function retry() {
     setStatus('loading');

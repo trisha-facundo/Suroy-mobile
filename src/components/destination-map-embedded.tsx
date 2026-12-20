@@ -4,7 +4,7 @@ import { WebView, type WebViewNavigation } from 'react-native-webview';
 
 import {
   destinationPinZoom, emptyRoute, initialMapView, MapFrame, mapStyleUrl, maxMapZoom, minMapZoom,
-  routeLayerId, routeLineLayout, routeLinePaint, userLocationPinColor, userLocationZoom,
+  routeLayerId, routeLineLayout, routeLinePaint, useRouteCamera, userLocationPinColor, userLocationZoom,
   type DestinationMapProps, type MapStatus,
 } from '@/components/destination-map-shared';
 
@@ -56,12 +56,12 @@ const mapDocument = {
       };
       const locationPin = new maplibregl.Marker({ color: ${JSON.stringify(userLocationPinColor)} });
       locationPin.getElement().setAttribute('aria-label', 'Your location');
-      window.setUserLocation = (center, label) => {
+      window.setUserLocation = (center, label, centerCamera) => {
         if (center) {
           locationPin.getElement().setAttribute('aria-label', label);
           locationPin.setLngLat(center);
           if (!locationPin.getElement().isConnected) locationPin.addTo(map);
-          map.easeTo({ center, zoom: ${userLocationZoom}, duration: 450 });
+          if (centerCamera) map.easeTo({ center, zoom: ${userLocationZoom}, duration: 450 });
         } else {
           locationPin.remove();
         }
@@ -71,15 +71,21 @@ const mapDocument = {
       let choosingStart = false;
       window.setStartSelection = (enabled) => { choosingStart = enabled; };
       const selectStart = (point) => sendStatus('route-start:' + point.join(','));
+      map.on('zoomend', () => sendStatus('zoom:' + map.getZoom()));
       map.on('click', ({ lngLat, originalEvent }) => {
         if (choosingStart && !originalEvent.target?.closest?.('.maplibregl-marker')) selectStart([lngLat.lng, lngLat.lat]);
       });
       window.setDestinations = ({ pins, bounds }, shouldFit) => {
         destinationMarkers.forEach((marker) => marker.remove());
-        destinationMarkers = pins.map(({ id, name, coordinates, color }) => {
-          const marker = new maplibregl.Marker({ color });
+        destinationMarkers = pins.map(({ markerId, name, coordinates, color, count }) => {
+          const badge = count ? document.createElement("div") : undefined;
+          if (badge) {
+            badge.textContent = String(count);
+            badge.style.cssText = "width:36px;height:36px;border-radius:50%;border:2px solid white;color:white;text-align:center;font:bold 15px/36px sans-serif;background:" + color;
+          }
+          const marker = new maplibregl.Marker(badge ? { element: badge } : { color });
           const element = marker.getElement();
-          const select = () => choosingStart ? selectStart(coordinates) : sendStatus('destination:' + id);
+          const select = () => choosingStart && !count ? selectStart(coordinates) : sendStatus('destination:' + markerId);
           element.setAttribute('role', 'button');
           element.setAttribute('aria-label', name);
           element.title = name;
@@ -129,10 +135,11 @@ function handleNavigation({ url }: WebViewNavigation) {
   return false;
 }
 
-export default function EmbeddedDestinationMap({ destinations, onSelectDestination, onSelectStart,
-  routeLine, routeBounds, userLocation, locationLabel = 'Your location' }: DestinationMapProps) {
+export default function EmbeddedDestinationMap({ destinations, onZoomChange, onSelectDestination, onSelectStart,
+  routeLine, routeBounds, routeKey, userLocation, locationLabel = 'Your location' }: DestinationMapProps) {
   const webView = useRef<WebView<object>>(null);
   const [status, setStatus] = useState<MapStatus>('loading');
+  const shouldFrameRoute = useRouteCamera(routeKey, status);
   const [attempt, setAttempt] = useState(0);
   const fitDestinations = !userLocation;
 
@@ -140,9 +147,9 @@ export default function EmbeddedDestinationMap({ destinations, onSelectDestinati
     if (status !== 'ready') return;
 
     webView.current?.injectJavaScript(
-      `window.setUserLocation?.(${JSON.stringify(userLocation ?? null)}, ${JSON.stringify(locationLabel)}); true;`,
+      `window.setUserLocation?.(${JSON.stringify(userLocation ?? null)}, ${JSON.stringify(locationLabel)}, ${!routeKey}); true;`,
     );
-  }, [locationLabel, status, userLocation]);
+  }, [locationLabel, routeKey, status, userLocation]);
 
   useEffect(() => {
     if (status !== 'ready') return;
@@ -150,12 +157,13 @@ export default function EmbeddedDestinationMap({ destinations, onSelectDestinati
   }, [onSelectStart, status]);
 
   useEffect(() => {
+    const bounds = shouldFrameRoute(routeBounds) ? routeBounds : null;
     if (status !== 'ready') return;
 
     webView.current?.injectJavaScript(
-      `window.setRouteLine?.(${JSON.stringify(routeLine ?? null)}, ${JSON.stringify(routeBounds ?? null)}); true;`,
+      `window.setRouteLine?.(${JSON.stringify(routeLine ?? null)}, ${JSON.stringify(bounds)}); true;`,
     );
-  }, [routeBounds, routeLine, status]);
+  }, [routeBounds, routeLine, shouldFrameRoute, status]);
 
   useEffect(() => {
     if (status !== 'ready') return;
@@ -184,10 +192,14 @@ export default function EmbeddedDestinationMap({ destinations, onSelectDestinati
         onRenderProcessGone={() => setStatus('failed')}
         onContentProcessDidTerminate={() => setStatus('failed')}
         onMessage={({ nativeEvent: { data } }) => {
+          if (data.startsWith('zoom:')) {
+            const zoom = Number(data.slice(5));
+            if (zoom >= minMapZoom && zoom <= maxMapZoom) onZoomChange(zoom);
+          }
           if (data === 'ready' || data === 'failed') setStatus(data);
           if (data.startsWith('destination:')) {
             const id = data.slice('destination:'.length);
-            if (destinations.pins.some((pin) => pin.id === id)) onSelectDestination(id);
+            if (destinations.pins.some((pin) => pin.markerId === id)) onSelectDestination(id);
           }
           if (onSelectStart && data.startsWith('route-start:')) {
             const parts = data.slice('route-start:'.length).split(',');

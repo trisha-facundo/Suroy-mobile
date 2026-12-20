@@ -60,7 +60,7 @@ const profileSections: { title: string; items: ProfileMenuEntry[] }[] = [
     items: [
       {
         title: 'Location Permission',
-        subtitle: 'Manage in device settings',
+        subtitle: Platform.OS === 'web' ? 'How to manage browser access' : 'Manage in device settings',
         icon: { ios: 'mappin.circle', android: 'location_on', web: 'location_on' },
       },
     ],
@@ -158,11 +158,12 @@ function ProfileCard() {
 
 function ProfileMenuItem({ title, subtitle, icon, href }: ProfileMenuEntry) {
   const { requireSession } = useAuth();
+  const [showLocationHelp, setShowLocationHelp] = useState(false);
   const isLocationPermission = title === 'Location Permission';
   function open() {
     if (isLocationPermission) {
       if (Platform.OS === 'web') {
-        Alert.alert('Location Permission', 'Manage location access in your browser?s site settings.');
+        setShowLocationHelp((visible) => !visible);
       } else {
         void Linking.openSettings().catch(() => {
           Alert.alert('Location Permission', 'Open your device settings to manage location access.');
@@ -179,16 +180,22 @@ function ProfileMenuItem({ title, subtitle, icon, href }: ProfileMenuEntry) {
   }
 
   return (
-    <MotionPressable onPress={open} disabled={!href && !isLocationPermission} accessibilityRole={href ? 'link' : 'button'} style={styles.menuItem}>
+    <MotionPressable onPress={open}
+      aria-expanded={isLocationPermission && Platform.OS === 'web' ? showLocationHelp : undefined}
+      disabled={!href && !isLocationPermission} accessibilityRole={href ? 'link' : 'button'} style={styles.menuItem}>
       <View style={styles.menuIcon}>
         <SymbolView name={icon} size={20} tintColor={terracotta} accessible={false} />
       </View>
       <View style={styles.menuText}>
         <Text style={styles.menuTitle}>{title}</Text>
-        {subtitle && <Text style={typography.label}>{subtitle}</Text>}
+        {showLocationHelp ? (
+          <Text accessibilityLiveRegion="polite" style={typography.label}>
+            Open your browser&rsquo;s site settings for this page. Under Location, choose Allow or Block, then reload the page.
+          </Text>
+        ) : subtitle && <Text style={typography.label}>{subtitle}</Text>}
       </View>
       <SymbolView
-        name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }}
+        name={{ ios: 'chevron.right', android: 'chevron_right', web: showLocationHelp ? 'expand_less' : 'chevron_right' }}
         size={18}
         tintColor={colors.secondary}
         accessible={false}

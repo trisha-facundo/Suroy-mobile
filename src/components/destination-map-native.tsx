@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import {
   destinationPinZoom, initialMapView, MapFrame, mapStyleUrl, maxMapZoom, minMapZoom,
-  routeLayerId, routeLineLayout, routeLinePaint, userLocationPinColor, userLocationZoom,
+  routeLayerId, routeLineLayout, routeLinePaint, useRouteCamera, userLocationPinColor, userLocationZoom,
   type DestinationMapProps, type MapStatus,
 } from '@/components/destination-map-shared';
 import { SuroyColors as colors } from '@/constants/theme';
@@ -14,19 +14,20 @@ const zoomButtons = [
   { label: 'Zoom out', symbol: '−', step: -1, limit: minMapZoom },
 ] as const;
 
-export default function NativeDestinationMap({ destinations, onSelectDestination, onSelectStart,
-  routeLine, routeBounds, userLocation, locationLabel = 'Your location' }: DestinationMapProps) {
+export default function NativeDestinationMap({ destinations, onZoomChange, onSelectDestination, onSelectStart,
+  routeLine, routeBounds, routeKey, userLocation, locationLabel = 'Your location' }: DestinationMapProps) {
   const camera = useRef<CameraRef>(null);
   const fittedAttempt = useRef<number>(-1);
   const [status, setStatus] = useState<MapStatus>('loading');
+  const shouldFrameRoute = useRouteCamera(routeKey, status);
   const [zoom, setZoom] = useState(initialMapView.zoom);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    if (status === 'ready' && userLocation) {
+    if (status === 'ready' && userLocation && !routeKey) {
       camera.current?.easeTo({ center: userLocation, zoom: userLocationZoom, duration: 450 });
     }
-  }, [status, userLocation]);
+  }, [routeKey, status, userLocation]);
 
   useEffect(() => {
     if (status !== 'ready' || userLocation || !destinations.bounds || fittedAttempt.current === attempt) return;
@@ -41,10 +42,10 @@ export default function NativeDestinationMap({ destinations, onSelectDestination
   }, [attempt, destinations.bounds, status, userLocation]);
 
   useEffect(() => {
-    if (status === 'ready' && routeBounds) {
+    if (shouldFrameRoute(routeBounds) && routeBounds) {
       camera.current?.fitBounds(routeBounds, { padding: { top: 56, right: 62, bottom: 56, left: 48 }, duration: 450 });
     }
-  }, [routeBounds, status]);
+  }, [routeBounds, shouldFrameRoute]);
 
   function changeZoom(step: number) {
     const nextZoom = Math.max(minMapZoom, Math.min(maxMapZoom, zoom + step));
@@ -67,7 +68,7 @@ export default function NativeDestinationMap({ destinations, onSelectDestination
         mapStyle={mapStyleUrl}
         attribution
         onPress={onSelectStart && (({ nativeEvent }) => onSelectStart(nativeEvent.lngLat))}
-        onRegionDidChange={({ nativeEvent }) => setZoom(nativeEvent.zoom)}
+        onRegionDidChange={({ nativeEvent }) => { setZoom(nativeEvent.zoom); onZoomChange(nativeEvent.zoom); }}
         onDidFinishLoadingMap={() => setStatus('ready')}
         onDidFailLoadingMap={() => setStatus('failed')}>
         <Camera ref={camera} initialViewState={initialMapView} minZoom={minMapZoom} maxZoom={maxMapZoom} />
@@ -76,7 +77,7 @@ export default function NativeDestinationMap({ destinations, onSelectDestination
             <Layer type="line" paint={routeLinePaint} layout={routeLineLayout} />
           </GeoJSONSource>
         )}
-        {destinations.pins.map(({ id, markerId, name, coordinates, color }) => (
+        {destinations.pins.map(({ markerId, name, coordinates, color, count }) => (
           <Marker
             key={markerId}
             id={markerId}
@@ -85,9 +86,9 @@ export default function NativeDestinationMap({ destinations, onSelectDestination
             accessible
             accessibilityRole="button"
             accessibilityLabel={name}
-            onPress={() => onSelectStart ? onSelectStart(coordinates) : onSelectDestination(id)}>
+            onPress={() => onSelectStart && !count ? onSelectStart(coordinates) : onSelectDestination(markerId)}>
             <View style={styles.destinationPinHitArea}>
-              <Pin color={color} />
+              {count ? <Text style={[styles.badge, { backgroundColor: color }]}>{count}</Text> : <Pin color={color} />}
             </View>
           </Marker>
         ))}
@@ -139,6 +140,7 @@ const styles = StyleSheet.create({
   },
   symbol: { fontSize: 24, color: colors.text },
   dimmed: { opacity: 0.55 },
+  badge: { width: 34, height: 34, borderRadius: 17, overflow: 'hidden', color: 'white', textAlign: 'center', lineHeight: 34, fontWeight: 'bold' },
   destinationPinHitArea: { paddingHorizontal: 9, paddingTop: 12 },
   pin: { width: 26, height: 32, alignItems: 'center' },
   pinHead: {

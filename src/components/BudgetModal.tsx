@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { budgetInputError, parsePesoAmount } from '@/data/trips';
 import { FadeModal } from '@/components/FadeModal';
 import { MotionPressable } from '@/components/MotionPressable';
 import {
@@ -74,17 +75,17 @@ function BudgetForm({ initialBudget, initialPeople, onSave, onClose, isSaving, s
   const [amount, setAmount] = useState(String(initialBudget));
   const [people, setPeople] = useState(initialPeople);
 
-  const budget = Number(amount);
-  const canSave = !isSaving && /\d/.test(amount) && Number.isFinite(budget) && budget >= 0;
-  const atMinimum = people === 1;
+  const [rowWidth, setRowWidth] = useState(0);
+  const [textWidth, setTextWidth] = useState(0);
+  // Reserve room for the peso sign, gap and caret. Measure at full size to avoid feedback loops.
+  const availableWidth = rowWidth - 52;
+  const fontSize = availableWidth > 0 && textWidth > availableWidth
+    ? Math.max(14, Math.floor(styles.amountText.fontSize * availableWidth / textWidth))
+    : styles.amountText.fontSize;
 
-  function changeAmount(value: string) {
-    // Accept a decimal comma and limit the input to two fractional digits.
-    const nextAmount = value.replace(/[^\d.,]/g, '').replace(/,/g, '.');
-    if (/^\d{0,9}(?:\.\d{0,2})?$/.test(nextAmount)) {
-      setAmount(nextAmount);
-    }
-  }
+  const budget = parsePesoAmount(amount);
+  const canSave = !isSaving && budget !== null;
+  const atMinimum = people === 1;
 
   function saveBudget() {
     if (canSave) void onSave(budget, people);
@@ -103,24 +104,34 @@ function BudgetForm({ initialBudget, initialPeople, onSave, onClose, isSaving, s
               <Text style={styles.subtitle}>Set a spending limit and traveler count for trip estimates.</Text>
             </View>
 
-            <View style={styles.amountRow}>
+            <View style={styles.amountRow} onLayout={({ nativeEvent }) => setRowWidth(nativeEvent.layout.width)}>
+              <View pointerEvents="none" aria-hidden style={styles.measureRow}>
+                <Text numberOfLines={1} style={[styles.amountText, styles.fullSizeMeasure]}
+                  onLayout={({ nativeEvent }) => setTextWidth(nativeEvent.layout.width)}>
+                  {amount || '0'}
+                </Text>
+              </View>
               <Text accessible={false} style={styles.peso}>{'\u20B1'}</Text>
               <View style={styles.amountField}>
                 {/* The hidden copy measures how wide the numeric input needs to be. */}
-                <Text accessible={false} numberOfLines={1} style={[styles.amountText, styles.amountMeasure]}>
+                <Text accessible={false} numberOfLines={1} style={[styles.amountText, styles.amountMeasure, { fontSize }]}>
                   {amount || '0'}
                 </Text>
                 <TextInput
                   accessibilityLabel="Spending limit in Philippine pesos"
                   editable={!isSaving}
                   value={amount}
-                  onChangeText={changeAmount}
+                  onChangeText={setAmount}
                   inputMode="decimal"
                   underlineColorAndroid="transparent"
-                  style={[styles.amountText, styles.amountInput]}
+                  style={[styles.amountText, styles.amountInput, { fontSize }]}
                 />
               </View>
             </View>
+
+            {amount !== '' && budget === null && (
+              <Text accessibilityRole="alert" style={styles.error}>{budgetInputError}</Text>
+            )}
 
             <View style={styles.peopleRow}>
               <View style={styles.peopleCopy}>
@@ -197,8 +208,11 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.orange,
   },
   peso: { ...typography.body, color: colors.orange, fontSize: 40 },
-  amountField: { minWidth: 34, flexShrink: 1 },
-  amountText: { color: colors.text, fontFamily: 'Monomakh', fontSize: 44, padding: 0 },
+  // React Native Web caps single-line text at the parent width by default.
+  fullSizeMeasure: { maxWidth: 4096 },
+  measureRow: { ...StyleSheet.absoluteFill, flexDirection: 'row', alignItems: 'flex-start', overflow: 'hidden', opacity: 0 },
+  amountField: { minWidth: 34, minHeight: 44, justifyContent: 'center', flexShrink: 1 },
+  amountText: { flexShrink: 0, color: colors.text, fontFamily: 'Monomakh', fontSize: 44, padding: 0 },
   amountMeasure: { opacity: 0, paddingHorizontal: 3 },
   amountInput: { ...StyleSheet.absoluteFill, textAlign: 'center' },
   peopleRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12 },

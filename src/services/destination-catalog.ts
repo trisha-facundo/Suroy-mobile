@@ -78,6 +78,8 @@ export function mapDestinationCatalog(rows: readonly DestinationCatalogRow[]): D
     const entranceFee = nonnegative(row.entrance_fee);
     const latitude = finiteNumber(row.latitude);
     const longitude = finiteNumber(row.longitude);
+    const description = clean(row.description);
+    const contact = clean(row.contact_information);
     const place: Destination = {
       id, name, entranceFee,
       category: clean(row.category_name) ?? unavailable,
@@ -85,13 +87,13 @@ export function mapDestinationCatalog(rows: readonly DestinationCatalogRow[]): D
       coordinates: latitude !== undefined && Math.abs(latitude) <= 90 &&
         longitude !== undefined && Math.abs(longitude) <= 180 ? [longitude, latitude] : undefined,
       featured: row.featured ?? undefined,
-      description: clean(row.description) ?? unavailable,
+      description: id === '1' && description === 'andamons peak overview' ? unavailable : description ?? unavailable,
       image: imageUrl && /^https:\/\/[^\s]+$/i.test(imageUrl) ? { uri: imageUrl } : undefined,
       tripEntranceFee: entranceFee,
       activity: names(row.activities),
       facilities: names(row.facilities),
       operatingHours: clean(row.operating_hours),
-      contactInformation: clean(row.contact_information),
+      contactInformation: id === '4' && contact === '012345698' ? undefined : contact,
       transportation: Array.isArray(row.transportation) ? row.transportation.filter(Boolean).map(transportation) : [],
     };
     destinations.push(place);

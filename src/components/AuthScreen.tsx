@@ -114,7 +114,7 @@ export function AuthScreen({ mode }: { mode: 'signIn' | 'signUp' }) {
               <SymbolView name={{ ios: 'arrow.left', android: 'arrow_back', web: 'arrow_back' }}
                 size={24} tintColor={orange} />
             </Pressable>
-            <Animated.View entering={reduced ? FadeIn.duration(120) : ZoomIn.duration(420).withInitialValues({
+            <Animated.View entering={Platform.OS === 'web' || reduced ? FadeIn.duration(120) : ZoomIn.duration(420).withInitialValues({
               transform: [{ scale: 0.96 }],
             })} style={styles.logo} accessibilityLabel="Suroy">
               <Text style={styles.mark}>S</Text>

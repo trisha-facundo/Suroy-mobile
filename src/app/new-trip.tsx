@@ -26,7 +26,7 @@ import {
   SuroyType as typography,
 } from '@/constants/theme';
 import { formatEntranceFee, type Destination } from '@/data/destinations';
-import { estimateTripBudget, formatTripBudget, localCalendarDate } from '@/data/trips';
+import { estimateTripBudget, formatTripBudget, hasMissingFares, localCalendarDate, parseTravelDate, startOfToday } from '@/data/trips';
 import { useDestinationCatalog } from '@/hooks/use-destination-catalog';
 import { useTrips } from '@/hooks/use-trips';
 
@@ -65,6 +65,7 @@ function NewTripScreen() {
   const people = budgetPreference?.people ?? 1;
   const estimate = estimateTripBudget(selectedPlaces, people);
   const tripBudget = estimate.total;
+  const missingFares = hasMissingFares(selectedPlaces);
 
   function goBack() {
     if (router.canGoBack()) router.back();
@@ -85,6 +86,10 @@ function NewTripScreen() {
     if (pending.current) return;
     if (!tripName || !date || !validSelectedIds.length) {
       setError('Enter a trip name, choose a travel date, and add at least one place.');
+      return;
+    }
+    if (date < startOfToday()) {
+      setError('Choose today or a future date.');
       return;
     }
     const draft = { name: tripName, date: localCalendarDate(date), budget: tripBudget, destinationIds: validSelectedIds };
@@ -197,10 +202,10 @@ function NewTripScreen() {
                     </Text>
                     <Text style={styles.muted}>
                       {`${people} ${people === 1 ? 'traveler' : 'travelers'}`}
-                      {tripBudget !== null && ` · Entrance ${formatTripBudget(estimate.entrance)} · Lowest listed fares ${formatTripBudget(estimate.fares)}`}
+                      {tripBudget !== null && ` · Entrance ${formatTripBudget(estimate.entrance)} · Lowest listed fares ${missingFares && !estimate.fares ? 'unavailable' : formatTripBudget(estimate.fares)}`}
                     </Text>
                     {tripBudget !== null && estimate.hasMissingCosts && (
-                      <Text style={styles.muted}>Some prices are unavailable. The estimate includes known costs only.</Text>
+                      <Text style={styles.muted}>{missingFares ? 'Missing fares are excluded from this estimate.' : 'Some prices are unavailable. The estimate includes known costs only.'}</Text>
                     )}
                     {budgetPreference && tripBudget !== null && tripBudget > budgetPreference.amount && (
                       <Text style={styles.muted}>Over your {formatTripBudget(budgetPreference.amount)} spending limit.</Text>
@@ -230,11 +235,14 @@ function TravelDateField({ date, onChange }: { date: Date | null; onChange: (val
   }
 
   function confirm(value: Date) {
+    if (value < startOfToday()) return;
     onChange(value);
     setOpen(false);
   }
 
+  const today = startOfToday();
   const parsedDate = parseTravelDate(webDate);
+  const pastDate = parsedDate !== null && parsedDate < today;
   const dateLabel = date ? dateFormat.format(date) : 'Select your travel date';
 
   return (
@@ -257,12 +265,12 @@ function TravelDateField({ date, onChange }: { date: Date | null; onChange: (val
         </Text>
       </MotionPressable>
       {open && draft && Platform.OS === 'android' && (
-        <ExpoDatePicker value={draft} mode="date" presentation="dialog" display="calendar"
+        <ExpoDatePicker value={draft} minimumDate={today} mode="date" presentation="dialog" display="calendar"
           onValueChange={(_, value) => confirm(value)} onDismiss={() => setOpen(false)} />
       )}
       {open && draft && Platform.OS === 'ios' && (
         <ContentTransition style={styles.dateEditor}>
-          <ExpoDatePicker value={draft} mode="date" display="inline" style={styles.dateCalendar}
+          <ExpoDatePicker value={draft} minimumDate={today} mode="date" display="inline" style={styles.dateCalendar}
             onValueChange={(_, value) => setDraft(value)} />
           <DateActions onConfirm={() => confirm(draft)} onCancel={() => setOpen(false)} />
         </ContentTransition>
@@ -271,25 +279,19 @@ function TravelDateField({ date, onChange }: { date: Date | null; onChange: (val
         <ContentTransition style={styles.dateEditor}>
           <input
             type="date"
+            min={localCalendarDate(today)}
             aria-label="Travel date"
             style={{ ...styles.input, ...typography.body, boxSizing: 'border-box' }}
             value={webDate}
             onChange={(event) => setWebDate(event.currentTarget.value)}
           />
+          {pastDate && <Text accessibilityRole="alert" style={styles.muted}>Choose today or a future date.</Text>}
           <DateActions onConfirm={() => { if (parsedDate) confirm(parsedDate); }}
-            onCancel={() => setOpen(false)} disabled={!parsedDate} />
+            onCancel={() => setOpen(false)} disabled={!parsedDate || pastDate} />
         </ContentTransition>
       )}
     </View>
   );
-}
-
-function parseTravelDate(value: string) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
-  const [year, month, day] = value.split('-').map(Number);
-  const date = new Date(year, month - 1, day);
-  // JavaScript rolls invalid dates into the next month. Reject those rollovers.
-  return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day ? date : null;
 }
 
 function DateActions({ onConfirm, onCancel, disabled }: {
