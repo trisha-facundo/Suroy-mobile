@@ -3,9 +3,10 @@ import { Link } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SymbolView } from 'expo-symbols';
 import { useRef, useState } from 'react';
-import { FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { FlatList, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { MotionPressable } from '@/components/MotionPressable';
 import { FavoriteButton } from '@/components/FavoriteButton';
 import { MainScreenBackground } from '@/components/MainScreenBackground';
 import { suroyVisuals } from '@/constants/suroy-visuals';
@@ -125,7 +126,7 @@ function FeaturedDestinationCarousel({ destinations }: { destinations: readonly 
               const targetPage = firstIndicator + index;
               const selected = targetPage === selectedPage;
               return (
-                <Pressable
+                <MotionPressable
                   key={destination.id}
                   accessibilityRole="button"
                   accessibilityLabel={`${destination.name}, featured destination ${targetPage + 1} of ${destinations.length}`}
@@ -134,7 +135,7 @@ function FeaturedDestinationCarousel({ destinations }: { destinations: readonly 
                   onPress={() => list.current?.scrollToIndex({ index: targetPage, animated: true })}
                   style={styles.indicator}>
                   <View style={[styles.dot, selected && styles.activeDot]} />
-                </Pressable>
+                </MotionPressable>
               );
             })}
           </View>
@@ -147,7 +148,7 @@ function FeaturedDestinationCarousel({ destinations }: { destinations: readonly 
 function FeaturedDestinationCard({ featuredDestination }: { featuredDestination: Destination }) {
   return (
     <Link href={{ pathname: '/destination/[id]', params: { id: featuredDestination.id } }} asChild>
-      <Pressable style={StyleSheet.flatten([styles.featuredCard, suroyVisuals.glass, suroyVisuals.container])}>
+      <MotionPressable style={StyleSheet.flatten([styles.featuredCard, suroyVisuals.glass, suroyVisuals.container])}>
         <Image source={featuredDestination.image} contentFit="cover" style={styles.featuredImage} />
         <View style={styles.featuredText}>
           <Text numberOfLines={2} style={styles.featuredTitle}>{featuredDestination.name}</Text>
@@ -158,7 +159,7 @@ function FeaturedDestinationCard({ featuredDestination }: { featuredDestination:
               size={17} tintColor={colors.text} />
           </View>
         </View>
-      </Pressable>
+      </MotionPressable>
     </Link>
   );
 }
@@ -166,7 +167,7 @@ function FeaturedDestinationCard({ featuredDestination }: { featuredDestination:
 function CategoryCard({ category, width }: { category: (typeof categories)[number]; width: number }) {
   return (
     <Link href={{ pathname: '/category', params: { category: category.name } }} asChild>
-      <Pressable
+      <MotionPressable
         accessibilityRole="link"
         style={StyleSheet.flatten([styles.categoryCard, suroyVisuals.container, { width },
           category.highlighted && styles.selectedCategory])}>
@@ -176,7 +177,7 @@ function CategoryCard({ category, width }: { category: (typeof categories)[numbe
             {category.name}
           </Text>
         </View>
-      </Pressable>
+      </MotionPressable>
     </Link>
   );
 }
@@ -185,7 +186,7 @@ function PopularPlaceCard({ place }: { place: Destination }) {
   return (
     <View>
       <Link href={{ pathname: '/destination/[id]', params: { id: place.id } }} asChild>
-        <Pressable style={StyleSheet.flatten([styles.popularCard, suroyVisuals.container])}>
+        <MotionPressable style={StyleSheet.flatten([styles.popularCard, suroyVisuals.container])}>
           <Image source={place.image} contentFit="cover" style={styles.popularImage} />
           <View style={styles.popularText}>
             <View style={styles.placeHeader}>
@@ -200,7 +201,7 @@ function PopularPlaceCard({ place }: { place: Destination }) {
             </View>
             <Text numberOfLines={2} style={styles.description}>{place.description}</Text>
           </View>
-        </Pressable>
+        </MotionPressable>
       </Link>
       <FavoriteButton id={place.id} name={place.name} style={styles.favorite} />
     </View>

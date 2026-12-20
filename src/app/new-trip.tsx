@@ -8,7 +8,6 @@ import {
   Keyboard,
   KeyboardAvoidingView,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -17,6 +16,9 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { withScreenTransition } from '@/components/withScreenTransition';
+import { ContentTransition } from '@/components/ContentTransition';
+import { MotionPressable } from '@/components/MotionPressable';
 import {
   SuroyColors as colors,
   SuroyLayout as layout,
@@ -24,16 +26,18 @@ import {
   SuroyType as typography,
 } from '@/constants/theme';
 import { formatEntranceFee, type Destination } from '@/data/destinations';
-import { localCalendarDate } from '@/data/trips';
+import { estimateTripBudget, formatTripBudget, localCalendarDate } from '@/data/trips';
 import { useDestinationCatalog } from '@/hooks/use-destination-catalog';
 import { useTrips } from '@/hooks/use-trips';
 
 const dateFormat = new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium' });
 
-export default function NewTripScreen() {
+export default withScreenTransition(NewTripScreen);
+
+function NewTripScreen() {
   const { destinationId } = useLocalSearchParams<{ destinationId?: string }>();
   const { catalog: { tripPlaces: places }, status } = useDestinationCatalog();
-  const { createTrip } = useTrips();
+  const { budgetPreference, createTrip } = useTrips();
   const [name, setName] = useState('');
   const [date, setDate] = useState<Date | null>(null);
   const [query, setQuery] = useState('');
@@ -57,6 +61,10 @@ export default function NewTripScreen() {
   const validSelectedIds = selectedIds.filter((id) => availableIds.has(id));
   const placeCount = `${validSelectedIds.length} place${validSelectedIds.length === 1 ? '' : 's'}`;
   const tripName = name.trim();
+  const selectedPlaces = places.filter(({ id }) => selectedIds.includes(id));
+  const people = budgetPreference?.people ?? 1;
+  const estimate = estimateTripBudget(selectedPlaces, people);
+  const tripBudget = estimate.total;
 
   function goBack() {
     if (router.canGoBack()) router.back();
@@ -79,7 +87,7 @@ export default function NewTripScreen() {
       setError('Enter a trip name, choose a travel date, and add at least one place.');
       return;
     }
-    const draft = { name: tripName, date: localCalendarDate(date), budget: null, destinationIds: validSelectedIds };
+    const draft = { name: tripName, date: localCalendarDate(date), budget: tripBudget, destinationIds: validSelectedIds };
     const fingerprint = JSON.stringify(draft);
     if (submission.current?.fingerprint !== fingerprint) {
       submission.current = { fingerprint, id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}` };
@@ -109,77 +117,99 @@ export default function NewTripScreen() {
       <Image
         accessible={false}
         pointerEvents="none"
-        source={require('@/assets/images/new-trip-background.svg')}
+        source={require('@/assets/images/create-trip-background.svg')}
         contentFit="fill"
         style={StyleSheet.absoluteFill}
       />
       <SafeAreaView style={styles.screen}>
         <StatusBar style="dark" />
         <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-          <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+          <View style={styles.column}>
             <View style={styles.header}>
-              <Text accessibilityRole="header" style={styles.title}>Create Trips</Text>
-              <Pressable accessibilityRole="button" accessibilityLabel="Go back" onPress={goBack} style={styles.back}>
+              <MotionPressable accessibilityRole="button" accessibilityLabel="Go back" onPress={goBack} style={styles.back}>
                 <SymbolView
                   name={{ ios: 'arrow.left', android: 'arrow_back', web: 'arrow_back' }}
                   size={25}
                   tintColor={colors.orange}
                   accessible={false}
                 />
-              </Pressable>
-            </View>
-
-            <View style={styles.form}>
-              <View style={styles.field}>
-                <Text style={styles.label}>Trip name</Text>
-                <TextInput
-                  accessibilityLabel="Trip name"
-                  placeholder="e.g. Weekend getaway"
-                  placeholderTextColor={colors.secondary}
-                  value={name}
-                  onChangeText={changeName}
-                  style={[styles.input, typography.body]}
-                />
-              </View>
-
-              <TravelDateField date={date} onChange={changeDate} />
-
-              <View style={styles.field}>
-                <Text accessibilityRole="header" style={styles.label}>Choose your places</Text>
-                <TextInput
-                  accessibilityLabel="Search places"
-                  placeholder="Search places..."
-                  placeholderTextColor={colors.secondary}
-                  value={query}
-                  onChangeText={setQuery}
-                  style={[styles.input, typography.body]}
-                />
-              </View>
-              <Text accessibilityLiveRegion="polite" style={styles.count}>{placeCount} selected</Text>
-
-              <View style={styles.places}>
-                {matchingPlaces.map((place) => (
-                  <PlaceCard
-                    key={place.id}
-                    place={place}
-                    selected={selectedIds.includes(place.id)}
-                    onToggle={() => togglePlace(place.id)}
-                  />
-                ))}
-                {status !== 'loading' && matchingPlaces.length === 0 && <Text style={styles.muted}>No matching places.</Text>}
-              </View>
-
-              {error ? <Text accessibilityRole="alert" style={styles.feedback}>{error}</Text> : null}
-              <Pressable
+              </MotionPressable>
+              <Text accessibilityRole="header" style={styles.title}>Create Trips</Text>
+              <MotionPressable
                 accessibilityRole="button"
                 accessibilityState={{ busy: saving, disabled: saving }}
                 disabled={saving}
                 onPress={saveNewTrip}
                 style={[SuroyPrimaryButton.container, styles.create]}>
-                <Text style={styles.createLabel}>{saving ? 'Saving trip…' : 'Create trip'}</Text>
-              </Pressable>
+                <Text style={styles.createLabel}>{saving ? 'Saving trip…' : 'Create'}</Text>
+              </MotionPressable>
             </View>
-          </ScrollView>
+            {error ? <Text accessibilityRole="alert" style={styles.feedback}>{error}</Text> : null}
+            <ScrollView
+              style={styles.screen}
+              contentContainerStyle={styles.content}
+              keyboardShouldPersistTaps="handled">
+              <View style={styles.form}>
+                <View style={styles.field}>
+                  <Text style={styles.label}>Trip name</Text>
+                  <TextInput
+                    accessibilityLabel="Trip name"
+                    placeholder="e.g. Weekend getaway"
+                    placeholderTextColor={colors.secondary}
+                    value={name}
+                    onChangeText={changeName}
+                    style={[styles.input, typography.body]}
+                  />
+                </View>
+
+                <TravelDateField date={date} onChange={changeDate} />
+
+                <View style={styles.field}>
+                  <Text accessibilityRole="header" style={styles.label}>Choose your places</Text>
+                  <TextInput
+                    accessibilityLabel="Search places"
+                    placeholder="Search places..."
+                    placeholderTextColor={colors.secondary}
+                    value={query}
+                    onChangeText={setQuery}
+                    style={[styles.input, typography.body]}
+                  />
+                </View>
+                <Text accessibilityLiveRegion="polite" style={styles.count}>{placeCount} selected</Text>
+
+                <View style={styles.places}>
+                  {matchingPlaces.map((place) => (
+                    <PlaceCard
+                      key={place.id}
+                      place={place}
+                      selected={selectedIds.includes(place.id)}
+                      onToggle={() => togglePlace(place.id)}
+                    />
+                  ))}
+                  {status !== 'loading' && matchingPlaces.length === 0 && <Text style={styles.muted}>No matching places.</Text>}
+                </View>
+
+                {validSelectedIds.length > 0 && (
+                  <View style={styles.field}>
+                    <Text style={styles.label}>Estimated trip budget</Text>
+                    <Text accessibilityLiveRegion="polite" style={typography.body}>
+                      {tripBudget === null ? 'No prices available' : formatTripBudget(tripBudget)}
+                    </Text>
+                    <Text style={styles.muted}>
+                      {`${people} ${people === 1 ? 'traveler' : 'travelers'}`}
+                      {tripBudget !== null && ` · Entrance ${formatTripBudget(estimate.entrance)} · Lowest listed fares ${formatTripBudget(estimate.fares)}`}
+                    </Text>
+                    {tripBudget !== null && estimate.hasMissingCosts && (
+                      <Text style={styles.muted}>Some prices are unavailable. The estimate includes known costs only.</Text>
+                    )}
+                    {budgetPreference && tripBudget !== null && tripBudget > budgetPreference.amount && (
+                      <Text style={styles.muted}>Over your {formatTripBudget(budgetPreference.amount)} spending limit.</Text>
+                    )}
+                  </View>
+                )}
+              </View>
+            </ScrollView>
+          </View>
         </KeyboardAvoidingView>
       </SafeAreaView>
     </View>
@@ -195,11 +225,7 @@ function TravelDateField({ date, onChange }: { date: Date | null; onChange: (val
   function openPicker() {
     Keyboard.dismiss();
     setDraft(date ?? new Date());
-    setWebDate(date ? [
-      date.getFullYear(),
-      String(date.getMonth() + 1).padStart(2, '0'),
-      String(date.getDate()).padStart(2, '0'),
-    ].join('-') : '');
+    setWebDate(date ? localCalendarDate(date) : '');
     setOpen(true);
   }
 
@@ -214,7 +240,7 @@ function TravelDateField({ date, onChange }: { date: Date | null; onChange: (val
   return (
     <View style={styles.field}>
       <Text style={styles.label}>When are you going?</Text>
-      <Pressable
+      <MotionPressable
         accessibilityRole="button"
         accessibilityLabel={dateLabel}
         accessibilityState={{ expanded: open }}
@@ -229,32 +255,30 @@ function TravelDateField({ date, onChange }: { date: Date | null; onChange: (val
         <Text style={date ? typography.body : styles.muted}>
           {dateLabel}
         </Text>
-      </Pressable>
+      </MotionPressable>
       {open && draft && Platform.OS === 'android' && (
-        <ExpoDatePicker value={draft} mode="date" presentation="dialog"
+        <ExpoDatePicker value={draft} mode="date" presentation="dialog" display="calendar"
           onValueChange={(_, value) => confirm(value)} onDismiss={() => setOpen(false)} />
       )}
       {open && draft && Platform.OS === 'ios' && (
-        <View style={styles.dateEditor}>
-          <ExpoDatePicker value={draft} mode="date" display="spinner" style={styles.dateSpinner}
+        <ContentTransition style={styles.dateEditor}>
+          <ExpoDatePicker value={draft} mode="date" display="inline" style={styles.dateCalendar}
             onValueChange={(_, value) => setDraft(value)} />
           <DateActions onConfirm={() => confirm(draft)} onCancel={() => setOpen(false)} />
-        </View>
+        </ContentTransition>
       )}
       {open && Platform.OS === 'web' && (
-        <View style={styles.dateEditor}>
-          <TextInput
-            accessibilityLabel="Travel date in YYYY-MM-DD format"
-            placeholder="YYYY-MM-DD"
-            placeholderTextColor={colors.secondary}
-            style={[styles.input, typography.body]}
+        <ContentTransition style={styles.dateEditor}>
+          <input
+            type="date"
+            aria-label="Travel date"
+            style={{ ...styles.input, ...typography.body, boxSizing: 'border-box' }}
             value={webDate}
-            onChangeText={setWebDate}
-            maxLength={10}
+            onChange={(event) => setWebDate(event.currentTarget.value)}
           />
           <DateActions onConfirm={() => { if (parsedDate) confirm(parsedDate); }}
             onCancel={() => setOpen(false)} disabled={!parsedDate} />
-        </View>
+        </ContentTransition>
       )}
     </View>
   );
@@ -275,13 +299,13 @@ function DateActions({ onConfirm, onCancel, disabled }: {
 }) {
   return (
     <View style={styles.dateActions}>
-      <Pressable accessibilityRole="button" onPress={onCancel} style={styles.dateCancel}>
+      <MotionPressable accessibilityRole="button" onPress={onCancel} style={styles.dateCancel}>
         <Text style={styles.muted}>Cancel</Text>
-      </Pressable>
-      <Pressable accessibilityRole="button" onPress={onConfirm} disabled={disabled}
+      </MotionPressable>
+      <MotionPressable accessibilityRole="button" onPress={onConfirm} disabled={disabled}
         style={[SuroyPrimaryButton.container, disabled && styles.disabled]}>
         <Text style={SuroyPrimaryButton.label}>Use date</Text>
-      </Pressable>
+      </MotionPressable>
     </View>
   );
 }
@@ -299,14 +323,14 @@ function PlaceCard({ place, selected, onToggle }: { place: Destination; selected
         </View>
         <Text style={styles.fee}>{formatEntranceFee(place.tripEntranceFee)}</Text>
       </View>
-      <Pressable
+      <MotionPressable
         accessibilityRole="button"
         accessibilityLabel={`${selected ? 'Remove' : 'Add'} ${place.name}`}
         accessibilityState={{ selected }}
         onPress={onToggle}
         style={[styles.add, selected && styles.added]}>
         <Text style={[styles.addLabel, selected && styles.addedLabel]}>{selected ? '\u2713 Added' : '+ Add'}</Text>
-      </Pressable>
+      </MotionPressable>
     </View>
   );
 }
@@ -314,13 +338,15 @@ function PlaceCard({ place, selected, onToggle }: { place: Destination; selected
 const styles = StyleSheet.create({
   background: { flex: 1, backgroundColor: colors.background },
   screen: { flex: 1 },
-  content: {
-    width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center',
-    paddingHorizontal: layout.gutter, paddingTop: layout.topPadding, paddingBottom: 24,
+  column: {
+    flex: 1, width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center', paddingHorizontal: layout.gutter,
   },
-  header: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 44, marginBottom: 27 },
-  back: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 44, justifyContent: 'center' },
-  title: { ...typography.pageTitle, fontSize: 20, textAlign: 'center' },
+  content: { paddingBottom: 24 },
+  header: {
+    flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: layout.topPadding, paddingBottom: 16,
+  },
+  back: { width: 44, height: 44, justifyContent: 'center' },
+  title: { flex: 1, minWidth: 0, ...typography.pageTitle, fontSize: 20 },
   form: { gap: 14 },
   field: { gap: 8 },
   label: { ...typography.cardTitle, fontSize: 16 },
@@ -331,7 +357,7 @@ const styles = StyleSheet.create({
   dateSelector: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   muted: { ...typography.body, color: colors.secondary, flexShrink: 1 },
   dateEditor: { gap: 8, padding: 10, borderRadius: layout.cardRadius, backgroundColor: colors.card },
-  dateSpinner: { alignSelf: 'stretch' },
+  dateCalendar: { alignSelf: 'stretch' },
   dateActions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', alignItems: 'center', gap: 10 },
   dateCancel: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 10 },
   disabled: { opacity: 0.5 },
@@ -356,11 +382,7 @@ const styles = StyleSheet.create({
   added: { backgroundColor: colors.orange },
   addLabel: { ...typography.action, color: colors.orange, textAlign: 'center' },
   addedLabel: { color: colors.card },
-  feedback: { ...typography.body, padding: 12, backgroundColor: colors.card, borderRadius: layout.cardRadius },
-  create: {
-    minHeight: 44, alignItems: 'center', marginTop: 5,
-    shadowColor: colors.text, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.2, shadowRadius: 4,
-    elevation: 3,
-  },
+  feedback: { ...typography.body, marginBottom: 12 },
+  create: { minHeight: 44, alignItems: 'center', flexShrink: 0 },
   createLabel: { ...SuroyPrimaryButton.label, fontSize: 14 },
 });

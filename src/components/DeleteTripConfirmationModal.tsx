@@ -2,7 +2,6 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Modal,
   Pressable,
   StyleSheet,
   Text,
@@ -10,6 +9,8 @@ import {
   View,
 } from 'react-native';
 
+import { FadeModal } from '@/components/FadeModal';
+import { MotionPressable } from '@/components/MotionPressable';
 import { SuroyColors as colors, SuroyType as type } from '@/constants/theme';
 
 type DeleteTripConfirmationModalProps = {
@@ -56,7 +57,7 @@ export function DeleteTripConfirmationModal({
   const messageSize = Math.min(25, Math.max(19, width * 0.055));
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
+    <FadeModal visible={visible} transparent onRequestClose={onCancel}>
       <View style={styles.overlay}>
         <Pressable accessibilityLabel="Close delete confirmation" style={StyleSheet.absoluteFill}
           onPress={onCancel} disabled={isDeleting} />
@@ -74,22 +75,22 @@ export function DeleteTripConfirmationModal({
             {errorMessage !== '' && <Text accessibilityRole="alert" style={styles.error}>{errorMessage}</Text>}
 
             <View style={styles.actions}>
-              <Pressable accessibilityRole="button" accessibilityLabel="cancel"
+              <MotionPressable accessibilityRole="button" accessibilityLabel="cancel"
                 onPress={onCancel} disabled={isDeleting} style={styles.cancelButton}>
                 <Text style={styles.cancelText}>cancel</Text>
-              </Pressable>
-              <Pressable accessibilityRole="button" accessibilityLabel="Delete trip"
+              </MotionPressable>
+              <MotionPressable accessibilityRole="button" accessibilityLabel="Delete trip"
                 accessibilityState={{ busy: isDeleting, disabled: isDeleting }}
                 onPress={confirmDelete} disabled={isDeleting} style={styles.deleteButton}>
                 {isDeleting
                   ? <ActivityIndicator color="#FFFFFF" />
                   : <Text style={styles.deleteText}>Delete</Text>}
-              </Pressable>
+              </MotionPressable>
             </View>
           </LinearGradient>
         </View>
       </View>
-    </Modal>
+    </FadeModal>
   );
 }
 

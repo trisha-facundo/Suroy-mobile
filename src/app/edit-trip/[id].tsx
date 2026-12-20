@@ -1,32 +1,68 @@
 import { Image } from 'expo-image';
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { Link, router, useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SymbolView } from 'expo-symbols';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { Alert, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { withScreenTransition } from '@/components/withScreenTransition';
+import { ContentTransition } from '@/components/ContentTransition';
+import { DeleteTripConfirmationModal } from '@/components/DeleteTripConfirmationModal';
+import { MotionPressable } from '@/components/MotionPressable';
 import ExpoDatePicker from '@expo/ui/community/datetime-picker';
 import { suroyVisuals } from '@/constants/suroy-visuals';
 import { SuroyColors as colors, SuroyLayout as layout, SuroyPrimaryButton, SuroyType as type } from '@/constants/theme';
 import { formatEntranceFee, type Destination } from '@/data/destinations';
-import { formatTripDate, localCalendarDate } from '@/data/trips';
+import { estimateTripBudget, formatTripBudget, formatTripDate, localCalendarDate, nearestDestinationFirst } from '@/data/trips';
 import { useDestinationCatalog } from '@/hooks/use-destination-catalog';
+import { useTripLocation } from '@/hooks/use-trip-location';
 import { useTrips, type Trip } from '@/hooks/use-trips';
 
-export default function EditTripScreen() {
+const actionButtonHeight = 44;
+
+export default withScreenTransition(EditTripScreen);
+
+function EditTripScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { trips, loading, updateTrip } = useTrips();
+  const navigation = useNavigation();
+  const { trips, loading, updateTrip, removeTrip } = useTrips();
+  const [tripToDelete, setTripToDelete] = useState<Trip | null>(null);
   const trip = trips.find((item) => item.id === id);
-  if (!trip) return <View style={styles.screen}>{!loading && <Text style={type.sectionTitle}>Trip unavailable</Text>}</View>;
-  return <EditTripForm key={trip.id} trip={trip} onSave={updateTrip} />;
+
+  async function confirmTripDeletion() {
+    if (!tripToDelete) return;
+    await removeTrip(tripToDelete.id);
+    if (navigation.isFocused()) router.dismissTo('/(tabs)/trips');
+  }
+
+  return (
+    <>
+      {trip ? (
+        <EditTripForm key={trip.id} trip={trip} onSave={updateTrip} onDelete={() => setTripToDelete(trip)} />
+      ) : (
+        <View style={styles.screen}>{!loading && !tripToDelete && <Text style={type.sectionTitle}>Trip unavailable</Text>}</View>
+      )}
+      <DeleteTripConfirmationModal
+        visible={tripToDelete !== null}
+        tripName={tripToDelete?.name ?? ''}
+        onCancel={() => setTripToDelete(null)}
+        onConfirm={confirmTripDeletion}
+      />
+    </>
+  );
 }
 
-function EditTripForm({ trip, onSave }: { trip: Trip; onSave: (trip: Trip) => Promise<void> }) {
+function EditTripForm({ trip, onSave, onDelete }: {
+  trip: Trip;
+  onSave: (trip: Trip) => Promise<void>;
+  onDelete: () => void;
+}) {
   const { catalog: { destinations } } = useDestinationCatalog();
+  const { budgetPreference } = useTrips();
   const [name, setName] = useState(trip.name);
   const [date, setDate] = useState(trip.date);
-  const [budget, setBudget] = useState(String(trip.budget ?? ''));
+  const [budgetOverride, setBudgetOverride] = useState<string | null>();
   const [selectedIds, setSelectedIds] = useState(trip.destinationIds);
   const [adding, setAdding] = useState(false);
   const [query, setQuery] = useState('');
@@ -35,7 +71,22 @@ function EditTripForm({ trip, onSave }: { trip: Trip; onSave: (trip: Trip) => Pr
   const saving = useRef(false);
   const focused = useRef(false);
   const search = query.trim().toLowerCase();
-  const selectedPlaces = destinations.filter((place) => selectedIds.includes(place.id));
+  const destinationsById = useMemo(() => new Map(destinations.map((place) => [place.id, place])), [destinations]);
+  const canOrderStops = selectedIds.length > 1 && selectedIds.some((id) => {
+    const destination = destinationsById.get(id);
+    return destination?.coordinates || destination?.drivingAccess;
+  });
+  const location = useTripLocation(canOrderStops);
+  const orderedIds = nearestDestinationFirst(selectedIds, destinationsById, location);
+  const selectedPlaces = orderedIds.flatMap((id) => {
+    const place = destinationsById.get(id);
+    return place ? [place] : [];
+  });
+  const people = budgetPreference?.people ?? 1;
+  const estimate = estimateTripBudget(selectedPlaces, people);
+  // A null override follows the estimate, while an empty string clears the saved amount.
+  const storedBudget = budgetOverride === null ? estimate.total : trip.budget ?? estimate.total;
+  const budget = budgetOverride ?? String(storedBudget ?? '');
   const availablePlaces = useMemo(() => destinations.filter((place) =>
     !selectedIds.includes(place.id) && (place.name.toLowerCase().includes(search) || place.location.toLowerCase().includes(search))
   ), [destinations, search, selectedIds]);
@@ -47,9 +98,13 @@ function EditTripForm({ trip, onSave }: { trip: Trip; onSave: (trip: Trip) => Pr
 
   async function save() {
     if (saving.current) return;
+    const savedBudget = budget.trim() === '' ? null : Number(budget);
+    if (savedBudget !== null && (!Number.isFinite(savedBudget) || savedBudget < 0)) {
+      Alert.alert('Enter a valid budget in Philippine pesos.');
+      return;
+    }
     saving.current = true;
     try {
-      const savedBudget = budget === '' && trip.budget === null ? null : Number(budget) || 0;
       await onSave({ ...trip, name: name.trim(), date, budget: savedBudget, destinationIds: selectedIds });
       if (focused.current) router.back();
     } catch {
@@ -70,44 +125,94 @@ function EditTripForm({ trip, onSave }: { trip: Trip; onSave: (trip: Trip) => Pr
 
   return (
     <View style={styles.screen}>
-      <Image pointerEvents="none" accessible={false} source={require('@/assets/images/new-trip-background.svg')} contentFit="fill" style={StyleSheet.absoluteFill} />
+      <Image pointerEvents="none" accessible={false} source={require('@/assets/images/create-trip-background.svg')} contentFit="fill" style={StyleSheet.absoluteFill} />
       <SafeAreaView style={styles.fill}>
         <StatusBar style="dark" />
         <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-          <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-            <View style={styles.header}>
-              <Text accessibilityRole="header" style={[styles.title, suroyVisuals.title]}>Edit Trips</Text>
-              <Pressable accessibilityRole="button" accessibilityLabel="Go back" onPress={() => router.back()} style={styles.back}>
-                <SymbolView name={{ ios: 'arrow.left', android: 'arrow_back', web: 'arrow_back' }} size={25} tintColor={colors.orange} />
-              </Pressable>
-            </View>
-            <Field label="Trip name"><TextInput accessibilityLabel="Trip name" value={name} onChangeText={setName} style={styles.input} /></Field>
-            <Field label="When are you going?">
-              <Pressable style={[styles.input, styles.date]} onPress={() => { Keyboard.dismiss(); setDraftDate(new Date()); setPickerOpen(true); }}>
-                <SymbolView name={{ ios: 'calendar', android: 'calendar_month', web: 'calendar_month' }} size={20} tintColor={colors.secondary} />
-                <Text style={type.body}>{Platform.OS === 'web' ? date : formatTripDate(date)}</Text>
-              </Pressable>
-              {pickerOpen && Platform.OS !== 'web' && <ExpoDatePicker value={draftDate} mode="date" presentation="dialog" onValueChange={(_, value) => changeDate(value)} onDismiss={() => setPickerOpen(false)} />}
-              {pickerOpen && Platform.OS === 'web' && <TextInput accessibilityLabel="Date" placeholder="YYYY-MM-DD" style={styles.input} onChangeText={setDate} />}
-            </Field>
-            <Field label="Budget">
-              <View style={[styles.input, styles.date]}><Text>₱</Text><TextInput accessibilityLabel="Budget" value={budget} onChangeText={(value) => setBudget(value.replace(/[^0-9.]/g, ''))} keyboardType="numeric" style={styles.budgetInput} /></View>
-            </Field>
-            <Text style={styles.heading}>Destinations</Text>
-            <Text style={styles.subtitle}>Edit your selected places for this trip.</Text>
-            <View style={styles.list}>{selectedPlaces.map((place) => <DestinationCard key={place.id} place={place} action="remove" onPress={() => togglePlace(place.id)} />)}</View>
-            {!adding ? <>
-              <Pressable style={styles.outline} onPress={() => setAdding(true)}><Text style={styles.orange}>+ Add Destination</Text></Pressable>
-              <View style={styles.actions}><Pressable onPress={() => router.back()} style={styles.cancel}><Text style={styles.cancelText}>Cancel</Text></Pressable>
-                <Pressable onPress={save} style={[SuroyPrimaryButton.container, suroyVisuals.button, styles.save]}><Text style={SuroyPrimaryButton.label}>Save Changes</Text></Pressable></View>
-            </> : <>
-              <Text style={styles.heading}>Choose your places</Text>
-              <TextInput accessibilityLabel="Search places" placeholder="Search places..." placeholderTextColor={colors.secondary} value={query} onChangeText={setQuery} style={styles.input} />
-              <Text style={styles.count}>{selectedIds.filter((id) => !trip.destinationIds.includes(id)).length} places selected</Text>
-              <View style={styles.list}>{availablePlaces.map((place) => <DestinationCard key={place.id} place={place} action="add" onPress={() => togglePlace(place.id)} />)}</View>
-              <Pressable onPress={save} style={[SuroyPrimaryButton.container, suroyVisuals.button, styles.saveExpanded]}><Text style={SuroyPrimaryButton.label}>Save Changes</Text></Pressable>
-            </>}
-          </ScrollView>
+          <View style={styles.column}>
+            <ScrollView
+              style={styles.fill}
+              contentContainerStyle={styles.content}
+              keyboardShouldPersistTaps="handled">
+              <View style={styles.header}>
+                <MotionPressable accessibilityRole="button" accessibilityLabel="Go back" onPress={() => router.back()} style={styles.back}>
+                  <SymbolView name={{ ios: 'arrow.left', android: 'arrow_back', web: 'arrow_back' }} size={25} tintColor={colors.orange} accessible={false} />
+                </MotionPressable>
+                <Text accessibilityRole="header" style={[styles.title, suroyVisuals.title]}>Edit Trips</Text>
+                {!adding && (
+                  <MotionPressable accessibilityRole="button" onPress={onDelete} style={styles.deleteTrip}>
+                    <Text style={styles.deleteTripLabel}>Delete trip</Text>
+                  </MotionPressable>
+                )}
+              </View>
+              <Field label="Trip name"><TextInput accessibilityLabel="Trip name" value={name} onChangeText={setName} style={styles.input} /></Field>
+              <Field label="When are you going?">
+                <MotionPressable style={[styles.input, styles.date]} onPress={() => { Keyboard.dismiss(); setDraftDate(new Date()); setPickerOpen(true); }}>
+                  <SymbolView name={{ ios: 'calendar', android: 'calendar_month', web: 'calendar_month' }} size={20} tintColor={colors.secondary} />
+                  <Text style={type.body}>{Platform.OS === 'web' ? date : formatTripDate(date)}</Text>
+                </MotionPressable>
+                {pickerOpen && Platform.OS !== 'web' && <ExpoDatePicker value={draftDate} mode="date" presentation="dialog" onValueChange={(_, value) => changeDate(value)} onDismiss={() => setPickerOpen(false)} />}
+                {pickerOpen && Platform.OS === 'web' && (
+                  <ContentTransition>
+                    <TextInput accessibilityLabel="Date" placeholder="YYYY-MM-DD" style={styles.input} onChangeText={setDate} />
+                  </ContentTransition>
+                )}
+              </Field>
+              <Field label="Budget">
+                <View style={[styles.input, styles.date]}>
+                  <Text>₱</Text>
+                  <TextInput
+                    accessibilityLabel="Budget"
+                    placeholder="Not set"
+                    value={budget}
+                    onChangeText={(value) => setBudgetOverride(value.replace(/[^\d.,]/g, '').replace(/,/g, '.'))}
+                    inputMode="decimal"
+                    style={styles.budgetInput}
+                  />
+                </View>
+                {estimate.total !== null && (
+                  <>
+                    <Text style={type.label}>
+                      {`Estimated for ${people} ${people === 1 ? 'traveler' : 'travelers'} · ${formatTripBudget(estimate.total)}`}
+                    </Text>
+                    {(estimate.hasMissingCosts || selectedPlaces.length !== selectedIds.length) && (
+                      <Text style={type.label}>The estimate includes known entrance fees and fares only.</Text>
+                    )}
+                    {(budget === '' || Number(budget) !== estimate.total) && (
+                      <MotionPressable accessibilityRole="button" style={styles.useEstimate}
+                        onPress={() => setBudgetOverride(null)}>
+                        <Text style={styles.orange}>Use estimate</Text>
+                      </MotionPressable>
+                    )}
+                  </>
+                )}
+              </Field>
+              <Text style={styles.heading}>Destinations</Text>
+              <Text style={styles.subtitle}>Tap a destination for details and directions.</Text>
+              <View style={styles.list}>{selectedPlaces.map((place) => <DestinationCard key={place.id} place={place} action="remove" onPress={() => togglePlace(place.id)} />)}</View>
+              {!adding ? (
+                <MotionPressable style={styles.outline} onPress={() => setAdding(true)}><Text style={styles.orange}>+ Add Destination</Text></MotionPressable>
+              ) : <ContentTransition style={styles.destinationPicker}>
+                <Text style={styles.heading}>Choose your places</Text>
+                <TextInput accessibilityLabel="Search places" placeholder="Search places..." placeholderTextColor={colors.secondary} value={query} onChangeText={setQuery} style={styles.input} />
+                <Text style={styles.count}>{selectedIds.filter((id) => !trip.destinationIds.includes(id)).length} places selected</Text>
+                <View style={styles.list}>{availablePlaces.map((place) => <DestinationCard key={place.id} place={place} action="add" onPress={() => togglePlace(place.id)} />)}</View>
+              </ContentTransition>}
+              <View style={styles.actions}>
+                {!adding && (
+                  <MotionPressable accessibilityRole="button" onPress={() => router.back()} style={styles.cancel}>
+                    <Text style={styles.cancelText}>Cancel</Text>
+                  </MotionPressable>
+                )}
+                <MotionPressable
+                  accessibilityRole="button"
+                  onPress={save}
+                  style={[SuroyPrimaryButton.container, styles.save, adding && styles.saveExpanded]}>
+                  <Text style={SuroyPrimaryButton.label}>Save Changes</Text>
+                </MotionPressable>
+              </View>
+            </ScrollView>
+          </View>
         </KeyboardAvoidingView>
       </SafeAreaView>
     </View>
@@ -119,28 +224,65 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 }
 
 function DestinationCard({ place, action, onPress }: { place: Destination; action: 'remove' | 'add'; onPress: () => void }) {
-  return <View style={[styles.card, suroyVisuals.container]}>
-    <Image source={place.image} contentFit="cover" style={styles.photo} />
-    <View style={styles.details}><Text numberOfLines={1} style={type.cardTitle}>{place.name}</Text>
-      <View style={styles.location}><SymbolView name={{ ios: 'mappin.circle', android: 'location_on', web: 'location_on' }} size={13} tintColor={colors.secondary} /><Text numberOfLines={1} style={type.caption}>{place.location}</Text></View>
-      <Text style={styles.fee}>{formatEntranceFee(place.tripEntranceFee)}</Text></View>
-    <Pressable accessibilityRole="button" accessibilityLabel={action === 'remove' ? 'Remove ' + place.name : 'Add ' + place.name} onPress={onPress} style={action === 'remove' ? styles.remove : styles.add}>
-      {action === 'remove' ? <SymbolView name={{ ios: 'trash', android: 'delete_outline', web: 'delete_outline' }} size={18} tintColor="#B44343" /> : <Text style={styles.orange}>+ Add</Text>}
-    </Pressable>
-  </View>;
+  const selected = action === 'remove';
+  const summary = (
+    <>
+      <Image source={place.image} contentFit="cover" style={styles.photo} />
+      <View style={styles.details}>
+        <Text numberOfLines={1} style={type.cardTitle}>{place.name}</Text>
+        <View style={styles.location}>
+          <SymbolView name={{ ios: 'mappin.circle', android: 'location_on', web: 'location_on' }}
+            size={13} tintColor={colors.secondary} accessible={false} />
+          <Text numberOfLines={1} style={type.caption}>{place.location}</Text>
+        </View>
+        <Text style={styles.fee}>{formatEntranceFee(place.tripEntranceFee)}</Text>
+      </View>
+    </>
+  );
+
+  return (
+    <View style={[styles.card, suroyVisuals.container]}>
+      {selected ? (
+        <Link href={{ pathname: '/destination/[id]', params: { id: place.id } }} push asChild>
+          <Pressable accessibilityLabel={`Open ${place.name} details`} style={styles.destinationSummary}>
+            {summary}
+            <SymbolView name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }}
+              size={16} tintColor={colors.secondary} accessible={false} />
+          </Pressable>
+        </Link>
+      ) : (
+        <View style={styles.destinationSummary}>{summary}</View>
+      )}
+      <MotionPressable accessibilityRole="button" accessibilityLabel={`${selected ? 'Remove' : 'Add'} ${place.name}`}
+        onPress={onPress} style={selected ? styles.remove : styles.add}>
+        {selected ? (
+          <SymbolView name={{ ios: 'trash', android: 'delete_outline', web: 'delete_outline' }}
+            size={18} tintColor="#B44343" accessible={false} />
+        ) : <Text style={styles.orange}>+ Add</Text>}
+      </MotionPressable>
+    </View>
+  );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background }, fill: { flex: 1 },
-  content: { width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center', paddingHorizontal: layout.gutter, paddingTop: layout.topPadding, paddingBottom: 28, gap: 12 },
-  header: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 44, marginBottom: 12 },
-  title: { ...type.pageTitle, fontSize: 20, textAlign: 'center' },
-  back: { position: 'absolute', left: 0, width: 44, height: 44, justifyContent: 'center' },
+  column: {
+    flex: 1, width: '100%', maxWidth: layout.maxWidth, alignSelf: 'center', paddingHorizontal: layout.gutter,
+  },
+  content: { paddingTop: layout.topPadding, paddingBottom: 12, gap: 12 },
+  header: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 12 },
+  back: { width: 44, height: 44, justifyContent: 'center' },
+  title: { ...type.pageTitle, fontSize: 20, flex: 1, minWidth: 0 },
+  deleteTrip: { minHeight: 44, justifyContent: 'center', paddingLeft: 8 },
+  deleteTripLabel: { ...type.action, color: '#AE2F2B' },
   field: { gap: 7 }, label: { ...type.cardTitle, fontSize: 15 },
+  destinationPicker: { gap: 12 },
   input: { width: '100%', minHeight: 46, paddingHorizontal: 12, paddingVertical: 9, borderWidth: 1, borderColor: '#B9BDB8', borderRadius: 12, backgroundColor: 'transparent', ...type.body },
   date: { flexDirection: 'row', alignItems: 'center', gap: 10 }, budgetInput: { flex: 1, padding: 0, ...type.body },
+  useEstimate: { minHeight: 44, alignSelf: 'flex-start', justifyContent: 'center' },
   heading: { ...type.sectionTitle, marginTop: 4 }, subtitle: { ...type.body, color: colors.secondary, marginTop: -7 },
   list: { gap: 10 }, card: { minHeight: 82, flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10, borderRadius: 18, backgroundColor: colors.navigation },
+  destinationSummary: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 10 },
   photo: { width: 58, height: 58, borderRadius: 10 }, details: { flex: 1, minWidth: 0, gap: 3 },
   location: { flexDirection: 'row', alignItems: 'center', gap: 4 }, fee: { ...type.caption, color: colors.olive },
   remove: { width: 38, height: 38, borderRadius: 19, backgroundColor: '#FAE9E2', alignItems: 'center', justifyContent: 'center' },
@@ -148,6 +290,8 @@ const styles = StyleSheet.create({
   orange: { ...type.action, color: colors.orange }, count: { ...type.caption, color: colors.orange },
   outline: { minHeight: 46, borderWidth: 1, borderColor: colors.orange, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   actions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
-  cancel: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 10 }, cancelText: { ...type.action, color: colors.secondary },
-  save: { minWidth: 150, alignItems: 'center' }, saveExpanded: { alignItems: 'center', marginTop: 6 },
+  cancel: { minHeight: actionButtonHeight, justifyContent: 'center', paddingHorizontal: 10 },
+  cancelText: { ...type.action, color: colors.secondary },
+  save: { minHeight: actionButtonHeight, minWidth: 150, alignItems: 'center' },
+  saveExpanded: { flex: 1 },
 });

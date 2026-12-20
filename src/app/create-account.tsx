@@ -3,10 +3,13 @@ import { router, useNavigation } from 'expo-router';
 import { useRef, useState, type ComponentRef } from 'react';
 import { Keyboard, Platform, TextInput } from 'react-native';
 
+import { withScreenTransition } from '@/components/withScreenTransition';
 import { AccountField, AccountScreen, accountEmailPattern } from '@/components/account-screen';
 import { supabase } from '@/data/supabase';
 
-export default function CreateAccountScreen() {
+export default withScreenTransition(CreateAccountScreen);
+
+function CreateAccountScreen() {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');

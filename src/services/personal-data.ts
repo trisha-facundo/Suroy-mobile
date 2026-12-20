@@ -71,6 +71,30 @@ export async function fetchTrips(userId: string, signal: AbortSignal): Promise<T
   }));
 }
 
+export async function fillMissingTripBudgets(userId: string, estimates: ReadonlyMap<string, number>, signal: AbortSignal) {
+  const tripsByEstimate = new Map<number, string[]>();
+  for (const [id, amount] of estimates) {
+    if (!Number.isFinite(amount) || amount < 0) throw new Error('Invalid trip budget.');
+    const ids = tripsByEstimate.get(amount);
+    if (ids) ids.push(id);
+    else tripsByEstimate.set(amount, [id]);
+  }
+
+  const updatedBudgets = new Map<string, number>();
+  for (const [amount, ids] of tripsByEstimate) {
+    // Keep ID filters small enough for PostgREST request URLs.
+    for (let start = 0; start < ids.length; start += 50) {
+      if (signal.aborted) throw new Error('Budget update interrupted.');
+      const { data, error } = await client().from('trips').update({ budget_php: amount })
+        .eq('user_id', userId).is('budget_php', null).in('id', ids.slice(start, start + 50))
+        .select('id').abortSignal(signal).returns<{ id: string }[]>();
+      if (error) throw error;
+      for (const { id } of data) updatedBudgets.set(id, amount);
+    }
+  }
+  return updatedBudgets;
+}
+
 export async function saveTrip(userId: string, trip: Trip, signal: AbortSignal) {
   if (trip.destinationIds.some((id) => !numericId.test(id))) throw new Error('A real destination ID is required.');
   if (trip.date && !/^\d{4}-\d{2}-\d{2}$/.test(trip.date)) throw new Error('A calendar date is required.');

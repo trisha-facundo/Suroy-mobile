@@ -1,6 +1,9 @@
+import { withScreenTransition } from '@/components/withScreenTransition';
 import Home from '@/components/home';
 
-export default function HomeScreen() {
+export default withScreenTransition(HomeScreen, 0);
+
+function HomeScreen() {
   return (
     <Home />
   );

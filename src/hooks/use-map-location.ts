@@ -1,6 +1,5 @@
-import { useFocusEffect } from 'expo-router';
 import type { LocationObject } from 'expo-location';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Platform } from 'react-native';
 
 import type { Coordinates } from '@/data/destinations';
@@ -43,7 +42,7 @@ export function useMapLocation() {
     setError(null);
   }, [finishSession]);
 
-  useFocusEffect(useCallback(() => {
+  useEffect(() => {
     const appState = AppState.addEventListener('change', (state) => {
       if (state === 'background' && session.current?.watching) stop();
     });
@@ -51,7 +50,7 @@ export function useMapLocation() {
       appState.remove();
       stop();
     };
-  }, [stop]));
+  }, [stop]);
 
   const start = useCallback(async (key?: string, improveAccuracy = false) => {
     if (session.current && session.current.key === key) return;

@@ -1,10 +1,13 @@
-﻿import { router, type Href } from 'expo-router';
+import { Image, type ImageSource } from 'expo-image';
+import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SymbolView } from 'expo-symbols';
+import { useMemo } from 'react';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { useState } from 'react';
-import { DeleteTripConfirmationModal } from '@/components/DeleteTripConfirmationModal';
+import { withScreenTransition } from '@/components/withScreenTransition';
+import { MotionPressable } from '@/components/MotionPressable';
 import { MainScreenBackground } from '@/components/MainScreenBackground';
 import { suroyVisuals } from '@/constants/suroy-visuals';
 import {
@@ -15,20 +18,27 @@ import {
 } from '@/constants/theme';
 
 import { useAuth } from '@/hooks/use-auth';
+import { useDestinationCatalog } from '@/hooks/use-destination-catalog';
+import { useTripLocation } from '@/hooks/use-trip-location';
 import { useTrips, type Trip } from '@/hooks/use-trips';
-import { formatTripDate } from '@/data/trips';
+import { formatTripDate, nearestDestinationFirst } from '@/data/trips';
 
-const peach = '#F9EFE7';
+export default withScreenTransition(TripsScreen, 0);
 
-export default function TripsScreen() {
+function TripsScreen() {
   const { session, requireSession } = useAuth();
-  const { trips, removeTrip } = useTrips();
-  const [tripToDelete, setTripToDelete] = useState<Trip | null>(null);
+  const { trips } = useTrips();
+  const { catalog: { destinations } } = useDestinationCatalog();
+  const destinationsById = useMemo(
+    () => new Map(destinations.map((destination) => [destination.id, destination])),
+    [destinations],
+  );
+  const canOrderStops = trips.some(({ destinationIds }) => destinationIds.length > 1 && destinationIds.some((id) => {
+    const destination = destinationsById.get(id);
+    return destination?.coordinates || destination?.drivingAccess;
+  }));
+  const location = useTripLocation(Boolean(session) && canOrderStops);
 
-  async function confirmTripDeletion() {
-    if (!tripToDelete) return;
-    await removeTrip(tripToDelete.id);
-  }
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>
       <MainScreenBackground />
@@ -37,63 +47,64 @@ export default function TripsScreen() {
         <View style={styles.header}>
           <View style={styles.titleRow}>
             <Text accessibilityRole="header" style={[styles.title, suroyVisuals.title]}>Trips</Text>
-            <Pressable onPress={() => requireSession(() => router.push('/new-trip'))} accessibilityRole="button" style={StyleSheet.flatten([SuroyPrimaryButton.container, suroyVisuals.button])}>
+            <MotionPressable onPress={() => requireSession(() => router.push('/new-trip'))} accessibilityRole="button" style={StyleSheet.flatten([SuroyPrimaryButton.container, suroyVisuals.button])}>
               <Text style={SuroyPrimaryButton.label}>+ New Trip</Text>
-            </Pressable>
+            </MotionPressable>
           </View>
           <Text style={[styles.mutedBody, suroyVisuals.title]}>Plan your next adventure!</Text>
         </View>
         <View style={styles.tripList}>
           <Text accessibilityRole="header" style={styles.sectionTitle}>Your trips</Text>
-          {session && trips.map((trip, index) => <TripCard key={trip.id} trip={trip}
-            number={String(index + 1).padStart(2, '0')} onDelete={setTripToDelete} />)}
+          {session && trips.map((trip, index) => {
+            const [firstDestinationId] = nearestDestinationFirst(trip.destinationIds, destinationsById, location);
+            return <TripCard key={trip.id} trip={trip} position={index + 1} image={destinationsById.get(firstDestinationId)?.image} />;
+          })}
         </View>
       </ScrollView>
-      <DeleteTripConfirmationModal
-        visible={tripToDelete !== null}
-        tripName={tripToDelete?.name ?? ''}
-        onCancel={() => setTripToDelete(null)}
-        onConfirm={confirmTripDeletion}
-      />
     </SafeAreaView>
   );
 }
 
-function TripCard({ trip, number, onDelete }: {
+function TripCard({ trip, position, image }: {
   trip: Trip;
-  number: string;
-  onDelete: (trip: Trip) => void;
+  position: number;
+  image?: ImageSource | number;
 }) {
   const { requireSession } = useAuth();
-
-  function openAction(action: 'Edit' | 'Delete') {
-    requireSession(() => {
-      if (action === 'Edit') router.push(('/edit-trip/' + trip.id) as Href);
-      else onDelete(trip);
-    });
-  }
+  const placeCount = trip.destinationIds.length;
+  const date = formatTripDate(trip.date, 'long');
+  const places = `${placeCount} ${placeCount === 1 ? 'Place' : 'Places'}`;
 
   return (
-    <View style={[styles.card, suroyVisuals.container]}>
-      <View style={styles.tripSummary}>
-        <View style={styles.numberBadge}>
-          <Text style={styles.numberText}>{number}</Text>
-        </View>
-        <View style={styles.tripDetails}>
-          <Text style={styles.tripName}>{trip.name}</Text>
-          <Text style={styles.mutedBody}>{Platform.OS === 'web' ? trip.date : formatTripDate(trip.date)} | {trip.destinationIds.length} Places</Text>
+    <MotionPressable
+      onPress={() => requireSession(() => router.push({ pathname: '/edit-trip/[id]', params: { id: trip.id } }))}
+      accessibilityRole="button"
+      accessibilityLabel={`Edit ${trip.name}, ${date}, ${places}`}
+      style={[styles.card, suroyVisuals.container]}
+    >
+      <View style={styles.thumbnail}>
+        <SymbolView
+          name={{ ios: 'suitcase', android: 'luggage', web: 'luggage' }}
+          size={24}
+          tintColor={colors.secondary}
+          accessible={false}
+        />
+        {image && <Image source={image} contentFit="cover" style={StyleSheet.absoluteFill} accessible={false} />}
+        <View style={styles.tripNumber}>
+          <Text style={styles.tripNumberText}>{String(position).padStart(2, '0')}</Text>
         </View>
       </View>
-      <View style={styles.divider} />
-      <View style={styles.actions}>
-        <Pressable onPress={() => openAction('Edit')} accessibilityRole="button" style={[styles.action, suroyVisuals.button, styles.edit]}>
-          <Text style={styles.editText}>Edit</Text>
-        </Pressable>
-        <Pressable onPress={() => openAction('Delete')} accessibilityRole="button" style={[styles.action, suroyVisuals.button, styles.delete]}>
-          <Text style={styles.deleteText}>Delete</Text>
-        </Pressable>
+      <View style={styles.tripDetails}>
+        <Text numberOfLines={2} style={styles.tripName}>{trip.name}</Text>
+        <Text numberOfLines={2} style={styles.tripMeta}>{date} | {places}</Text>
       </View>
-    </View>
+      <SymbolView
+        name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }}
+        size={22}
+        tintColor="#171C35"
+        accessible={false}
+      />
+    </MotionPressable>
   );
 }
 
@@ -114,33 +125,40 @@ const styles = StyleSheet.create({
   mutedBody: { ...typography.body, color: colors.secondary },
   tripList: { gap: 10 },
   sectionTitle: { ...typography.cardTitle, marginBottom: 4 },
-  card: { backgroundColor: colors.card, borderRadius: layout.cardRadius, padding: 16, gap: 14 },
-  tripSummary: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  numberBadge: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: peach,
+  card: {
+    minHeight: 88,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.card,
+    borderRadius: 18,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    gap: 12,
+  },
+  thumbnail: {
+    width: 77,
+    height: 67,
+    borderRadius: 14,
+    overflow: 'hidden',
+    backgroundColor: colors.subtle,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  numberText: { ...typography.cardTitle, color: '#AC4322' },
-  tripDetails: { flex: 1, gap: 7 },
-  tripName: typography.cardTitle,
-  divider: { height: StyleSheet.hairlineWidth, backgroundColor: '#EBE3DC' },
-  actions: { flexDirection: 'row', gap: 12 },
-  action: {
-    flex: 1,
-    minHeight: 40,
-    paddingVertical: 8,
+  tripNumber: {
+    position: 'absolute',
+    top: 4,
+    left: 4,
+    minWidth: 30,
+    minHeight: 30,
     paddingHorizontal: 6,
-    borderRadius: layout.cardRadius,
+    borderRadius: 16,
+    backgroundColor: 'rgba(255, 250, 240, 0.82)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  edit: { backgroundColor: peach },
-  delete: { backgroundColor: '#FDF1F1' },
-  editText: { ...typography.action, color: '#AC4322' },
-  deleteText: { ...typography.action, color: '#AE2F2B' },
+  tripNumberText: { ...typography.cardTitle, color: '#9E3819' },
+  tripDetails: { flex: 1, minWidth: 0, gap: 6 },
+  tripName: { ...typography.cardTitle, fontFamily: 'Montserrat-Bold', fontSize: 16 },
+  tripMeta: { ...typography.body, color: colors.secondary },
 });
 

@@ -1,3 +1,4 @@
+import { withScreenTransition } from '@/components/withScreenTransition';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -12,7 +13,9 @@ import {
   SuroyColors as colors, SuroyLayout as layout, SuroyPrimaryButton, SuroyType as typography,
 } from '@/constants/theme';
 
-export default function ChangePasswordScreen() {
+export default withScreenTransition(ChangePasswordScreen);
+
+function ChangePasswordScreen() {
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
   const [confirmation, setConfirmation] = useState('');

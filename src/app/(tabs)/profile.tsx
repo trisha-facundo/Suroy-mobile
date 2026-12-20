@@ -2,9 +2,11 @@ import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import { Fragment, useState } from 'react';
-import { Alert, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Linking, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { withScreenTransition } from '@/components/withScreenTransition';
+import { MotionPressable } from '@/components/MotionPressable';
 import { LogoutConfirmationModal } from '@/components/LogoutConfirmationModal';
 import { MainScreenBackground } from '@/components/MainScreenBackground';
 import { ProfileAvatar } from '@/components/ProfileAvatar';
@@ -81,7 +83,9 @@ const profileSections: { title: string; items: ProfileMenuEntry[] }[] = [
   },
 ];
 
-export default function ProfileScreen() {
+export default withScreenTransition(ProfileScreen, 0);
+
+function ProfileScreen() {
   const { favoriteIds } = useFavorites();
   const { session, signOut } = useAuth();
   const [confirmingLogout, setConfirmingLogout] = useState(false);
@@ -98,7 +102,7 @@ export default function ProfileScreen() {
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.header}>
           <Text accessibilityRole="header" style={[styles.title, suroyVisuals.title]}>Profile</Text>
-          <Pressable onPress={openAccountAction} accessibilityRole="button" style={[SuroyPrimaryButton.container, suroyVisuals.button, styles.logout]}>
+          <MotionPressable onPress={openAccountAction} accessibilityRole="button" style={[SuroyPrimaryButton.container, suroyVisuals.button, styles.logout]}>
             {session && <SymbolView
               name={{ ios: 'rectangle.portrait.and.arrow.right', android: 'logout', web: 'logout' }}
               size={16}
@@ -106,7 +110,7 @@ export default function ProfileScreen() {
               accessible={false}
             />}
             <Text style={SuroyPrimaryButton.label}>{session ? 'Logout' : 'Sign In'}</Text>
-          </Pressable>
+          </MotionPressable>
         </View>
         <ProfileCard />
         {profileSections.map((section) => (
@@ -175,7 +179,7 @@ function ProfileMenuItem({ title, subtitle, icon, href }: ProfileMenuEntry) {
   }
 
   return (
-    <Pressable onPress={open} disabled={!href && !isLocationPermission} accessibilityRole={href ? 'link' : 'button'} style={styles.menuItem}>
+    <MotionPressable onPress={open} disabled={!href && !isLocationPermission} accessibilityRole={href ? 'link' : 'button'} style={styles.menuItem}>
       <View style={styles.menuIcon}>
         <SymbolView name={icon} size={20} tintColor={terracotta} accessible={false} />
       </View>
@@ -189,7 +193,7 @@ function ProfileMenuItem({ title, subtitle, icon, href }: ProfileMenuEntry) {
         tintColor={colors.secondary}
         accessible={false}
       />
-    </Pressable>
+    </MotionPressable>
   );
 
 }

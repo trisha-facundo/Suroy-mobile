@@ -1,9 +1,7 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
-  Modal,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -12,6 +10,8 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { FadeModal } from '@/components/FadeModal';
+import { MotionPressable } from '@/components/MotionPressable';
 import {
   SuroyColors as colors,
   SuroyLayout as layout,
@@ -23,26 +23,59 @@ type BudgetModalProps = {
   visible: boolean;
   initialBudget: number;
   initialPeople: number;
-  onSave: (budget: number, people: number) => void;
+  onSave: (budget: number, people: number) => Promise<void>;
   onClose: () => void;
 };
 
-export function BudgetModal({ visible, ...props }: BudgetModalProps) {
+export function BudgetModal({ visible, onSave, onClose, ...props }: BudgetModalProps) {
+  const [opening, setOpening] = useState({ visible, count: 0 });
+  const saving = useRef(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
+  if (opening.visible !== visible) {
+    setOpening({ visible, count: opening.count + Number(visible) });
+    if (visible) setSaveError('');
+  }
+
+  function requestClose() {
+    if (!saving.current) onClose();
+  }
+
+  async function saveBudget(budget: number, people: number) {
+    if (saving.current) return;
+    saving.current = true;
+    setIsSaving(true);
+    setSaveError('');
+    try {
+      await onSave(budget, people);
+      onClose();
+    } catch {
+      setSaveError('Could not save the budget. Try again.');
+    } finally {
+      saving.current = false;
+      setIsSaving(false);
+    }
+  }
+
   return (
-    <Modal transparent visible={visible} animationType="fade" onRequestClose={props.onClose}>
-      {/* Remount the form on open so Cancel discards the unsaved draft. */}
-      {visible && <BudgetForm {...props} />}
-    </Modal>
+    <FadeModal transparent visible={visible} onRequestClose={requestClose}>
+      {/* Keep the form through the exit fade and reset the draft on the next open. */}
+      <BudgetForm key={opening.count} {...props} onSave={saveBudget} onClose={requestClose}
+        isSaving={isSaving} saveError={saveError} />
+    </FadeModal>
   );
 }
 
-function BudgetForm({ initialBudget, initialPeople, onSave, onClose }: Omit<BudgetModalProps, 'visible'>) {
+function BudgetForm({ initialBudget, initialPeople, onSave, onClose, isSaving, saveError }: Omit<BudgetModalProps, 'visible'> & {
+  isSaving: boolean;
+  saveError: string;
+}) {
   // Keep the amount as text so the user can clear it or type a partial decimal.
   const [amount, setAmount] = useState(String(initialBudget));
   const [people, setPeople] = useState(initialPeople);
 
   const budget = Number(amount);
-  const canSave = /\d/.test(amount) && Number.isFinite(budget) && budget >= 0;
+  const canSave = !isSaving && /\d/.test(amount) && Number.isFinite(budget) && budget >= 0;
   const atMinimum = people === 1;
 
   function changeAmount(value: string) {
@@ -54,7 +87,7 @@ function BudgetForm({ initialBudget, initialPeople, onSave, onClose }: Omit<Budg
   }
 
   function saveBudget() {
-    if (canSave) onSave(budget, people);
+    if (canSave) void onSave(budget, people);
   }
 
   return (
@@ -67,7 +100,7 @@ function BudgetForm({ initialBudget, initialPeople, onSave, onClose }: Omit<Budg
           <View accessibilityViewIsModal style={styles.panel}>
             <View style={styles.intro}>
               <Text accessibilityRole="header" style={styles.heading}>Change your budget</Text>
-              <Text style={styles.subtitle}>We&apos;ll show you the places you can visit and afford.</Text>
+              <Text style={styles.subtitle}>Set a spending limit and traveler count for trip estimates.</Text>
             </View>
 
             <View style={styles.amountRow}>
@@ -78,7 +111,8 @@ function BudgetForm({ initialBudget, initialPeople, onSave, onClose }: Omit<Budg
                   {amount || '0'}
                 </Text>
                 <TextInput
-                  accessibilityLabel="Budget amount in Philippine pesos"
+                  accessibilityLabel="Spending limit in Philippine pesos"
+                  editable={!isSaving}
                   value={amount}
                   onChangeText={changeAmount}
                   inputMode="decimal"
@@ -91,39 +125,42 @@ function BudgetForm({ initialBudget, initialPeople, onSave, onClose }: Omit<Budg
             <View style={styles.peopleRow}>
               <View style={styles.peopleCopy}>
                 <Text style={styles.peopleTitle}>How many people</Text>
-                <Text style={styles.peopleHint}>The budget is shared by everyone.</Text>
+                <Text style={styles.peopleHint}>Entrance fees and listed fares are estimated for the whole group.</Text>
               </View>
               <View style={styles.stepper}>
-                <Pressable
+                <MotionPressable
                   accessibilityRole="button"
                   accessibilityLabel="Remove one traveler"
-                  disabled={atMinimum}
+                  disabled={isSaving || atMinimum}
                   onPress={() => setPeople((count) => Math.max(1, count - 1))}
                   style={[styles.stepButton, styles.minus]}>
                   <Text style={styles.minusText}>{'\u2212'}</Text>
-                </Pressable>
+                </MotionPressable>
                 <Text accessibilityLiveRegion="polite" style={styles.count}>{people}</Text>
-                <Pressable
+                <MotionPressable
                   accessibilityRole="button"
                   accessibilityLabel="Add one traveler"
+                  disabled={isSaving}
                   onPress={() => setPeople((count) => count + 1)}
                   style={styles.stepButton}>
                   <Text style={styles.plusText}>+</Text>
-                </Pressable>
+                </MotionPressable>
               </View>
             </View>
 
             <View style={styles.actions}>
-              <Pressable
+              {saveError ? <Text accessibilityRole="alert" style={styles.error}>{saveError}</Text> : null}
+              <MotionPressable
                 accessibilityRole="button"
+                accessibilityState={{ busy: isSaving }}
                 disabled={!canSave}
                 onPress={saveBudget}
                 style={[SuroyPrimaryButton.container, styles.save, !canSave && styles.disabledSave]}>
-                <Text style={styles.saveLabel}>Save budget</Text>
-              </Pressable>
-              <Pressable accessibilityRole="button" onPress={onClose} style={styles.cancel}>
+                <Text style={styles.saveLabel}>{isSaving ? 'Saving budget…' : 'Save budget'}</Text>
+              </MotionPressable>
+              <MotionPressable accessibilityRole="button" disabled={isSaving} onPress={onClose} style={styles.cancel}>
                 <Text style={styles.cancelLabel}>Cancel</Text>
-              </Pressable>
+              </MotionPressable>
             </View>
           </View>
         </ScrollView>
@@ -184,6 +221,7 @@ const styles = StyleSheet.create({
   plusText: { ...typography.body, fontSize: 21, color: colors.orange },
   count: { ...typography.body, minWidth: 20, fontSize: 18, textAlign: 'center' },
   actions: { gap: 8 },
+  error: { ...typography.body, color: '#AE2F2B', textAlign: 'center' },
   save: { minHeight: 48, alignItems: 'center' },
   disabledSave: { opacity: 0.5 },
   saveLabel: { ...SuroyPrimaryButton.label, fontSize: 16, textAlign: 'center' },

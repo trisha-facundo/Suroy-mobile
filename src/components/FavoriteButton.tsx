@@ -1,7 +1,8 @@
 import { Image } from 'expo-image';
 import { SymbolView } from 'expo-symbols';
-import { Pressable, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
+import { StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
 
+import { MotionPressable } from '@/components/MotionPressable';
 import { SuroyColors as colors } from '@/constants/theme';
 import { useFavorites } from '@/hooks/use-favorites';
 
@@ -10,7 +11,7 @@ export function FavoriteButton({ id, name, style }: { id: string; name: string; 
   const selected = favoriteIds.includes(id);
 
   return (
-    <Pressable
+    <MotionPressable
       accessibilityRole="button"
       accessibilityLabel={selected ? `Remove ${name} from favorites` : `Save ${name} to favorites`}
       accessibilityState={{ selected }}
@@ -26,7 +27,7 @@ export function FavoriteButton({ id, name, style }: { id: string; name: string; 
           accessible={false}
         />
       )}
-    </Pressable>
+    </MotionPressable>
   );
 }
 

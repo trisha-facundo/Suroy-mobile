@@ -3,6 +3,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { useFonts } from 'expo-font';
 import { useCallback, useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
+import { useReducedMotion } from 'react-native-reanimated';
 
 import { StartupSplash } from '@/components/StartupSplash';
 import { AuthProvider, useAuth } from '@/hooks/use-auth';
@@ -41,6 +42,7 @@ function StartupNavigator({ fontsReady }: { fontsReady: boolean }) {
   const canBrowse = session !== null || guestOnboardingComplete;
   const [destinationReady, setDestinationReady] = useState(false);
   const [splashFinished, setSplashFinished] = useState(false);
+  const reducedMotion = useReducedMotion();
   const finishSplash = useCallback(() => setSplashFinished(true), []);
 
   return (
@@ -51,7 +53,12 @@ function StartupNavigator({ fontsReady }: { fontsReady: boolean }) {
           accessibilityElementsHidden={!splashFinished} aria-hidden={!splashFinished}
           pointerEvents={splashFinished ? 'auto' : 'none'}>
           <AccountProviders>
-            <Stack screenOptions={{ headerShown: false }}>
+            <Stack
+              screenOptions={{
+                headerShown: false,
+                animation: reducedMotion ? 'none' : 'fade_from_bottom',
+                animationDuration: 280,
+              }}>
               <Stack.Protected guard={canBrowse} redirectTo="/onboarding">
                 <Stack.Screen name="(tabs)" />
                 <Stack.Screen name="destination/[id]" />
@@ -70,8 +77,8 @@ function StartupNavigator({ fontsReady }: { fontsReady: boolean }) {
                 <Stack.Screen name="onboarding" options={{ animation: 'none' }} />
               </Stack.Protected>
               <Stack.Protected guard={session === null} redirectTo="/">
-                <Stack.Screen name="sign-in" options={{ animation: 'fade' }} />
-                <Stack.Screen name="sign-up" options={{ animation: 'fade' }} />
+                <Stack.Screen name="sign-in" />
+                <Stack.Screen name="sign-up" />
               </Stack.Protected>
             </Stack>
           </AccountProviders>

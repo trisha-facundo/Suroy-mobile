@@ -5,19 +5,23 @@ import { useState } from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { withScreenTransition } from '@/components/withScreenTransition';
 import { FavoriteButton } from '@/components/FavoriteButton';
 import { BudgetModal } from '@/components/BudgetModal';
 import { MainScreenBackground } from '@/components/MainScreenBackground';
+import { MotionPressable } from '@/components/MotionPressable';
 import { suroyVisuals } from '@/constants/suroy-visuals';
 import { SuroyColors as colors, SuroyLayout as layout, SuroyPrimaryButton, SuroyType as typography } from '@/constants/theme';
 import type { Destination } from '@/data/destinations';
 import { useDestinationCatalog } from '@/hooks/use-destination-catalog';
+import { useTrips } from '@/hooks/use-trips';
 
 const defaultCategories = ['Adventure', 'Nature', 'Culture', 'Resorts', 'Food & Stay'];
 const gap = 12;
 
-// Show the destination grid and keep the last saved budget for the open screen.
-export default function CategoryScreen() {
+export default withScreenTransition(CategoryScreen, 0);
+
+function CategoryScreen() {
   const { category } = useLocalSearchParams<{ category?: string }>();
   const { catalog: { destinations }, status } = useDestinationCatalog();
   const categories = new Map(defaultCategories.map((label) => [label.toLowerCase(), label]));
@@ -32,13 +36,8 @@ export default function CategoryScreen() {
   const emptyMessage = status === 'loading' ? 'Loading destinations…' : status === 'error'
     ? 'Couldn’t load destinations.'
     : selectedCategory ? `No destinations in ${selectedCategory} yet.` : 'No destinations available yet.';
-  const [budget, setBudget] = useState({ amount: 200, people: 1 });
+  const { budgetPreference, saveBudgetPreference } = useTrips();
   const [budgetVisible, setBudgetVisible] = useState(false);
-
-  function saveBudget(amount: number, people: number) {
-    setBudget({ amount, people });
-    setBudgetVisible(false);
-  }
 
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>
@@ -65,9 +64,9 @@ export default function CategoryScreen() {
       />
       <BudgetModal
         visible={budgetVisible}
-        initialBudget={budget.amount}
-        initialPeople={budget.people}
-        onSave={saveBudget}
+        initialBudget={budgetPreference?.amount ?? 200}
+        initialPeople={budgetPreference?.people ?? 1}
+        onSave={(amount, people) => saveBudgetPreference({ amount, people })}
         onClose={() => setBudgetVisible(false)}
       />
     </SafeAreaView>
@@ -83,7 +82,10 @@ function CategoryHeader({ categories, selectedCategory, onBudgetPress }: {
     <View style={styles.header}>
       <View style={styles.titleRow}>
         <Text accessibilityRole="header" style={[styles.title, suroyVisuals.title]}>Categories</Text>
-        <Pressable onPress={onBudgetPress} accessibilityRole="button" style={[styles.budget, suroyVisuals.button]}>
+        <Pressable
+          onPress={onBudgetPress}
+          accessibilityRole="button"
+          style={({ pressed }) => [styles.budget, suroyVisuals.button, pressed && styles.pressed]}>
           <Text style={styles.budgetText}>+ Budget</Text>
         </Pressable>
       </View>
@@ -118,8 +120,8 @@ function CategoryFilter({ label, selected, onPress }: { label: string; selected:
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityState={{ selected }}
-      style={[styles.filter, suroyVisuals.button, selected && styles.selectedFilter]}>
+      aria-pressed={selected}
+      style={({ pressed }) => [styles.filter, suroyVisuals.button, selected && styles.selectedFilter, pressed && styles.pressed]}>
       <Text style={[styles.filterText, selected && styles.selectedFilterText]}>{label}</Text>
     </Pressable>
   );
@@ -129,7 +131,7 @@ function DestinationGridCard({ destination }: { destination: Destination }) {
   return (
     <View style={[styles.card, suroyVisuals.container]}>
       <Link href={{ pathname: '/destination/[id]', params: { id: destination.id } }} asChild>
-        <Pressable>
+        <MotionPressable>
           <Image source={destination.image} contentFit="cover" style={styles.image} />
           <View style={styles.cardCaption}>
             <View style={styles.cardText}>
@@ -137,7 +139,7 @@ function DestinationGridCard({ destination }: { destination: Destination }) {
               <Text numberOfLines={1} style={styles.location}>{destination.location}</Text>
             </View>
           </View>
-        </Pressable>
+        </MotionPressable>
       </Link>
       <FavoriteButton id={destination.id} name={destination.name} style={styles.favorite} />
     </View>
@@ -172,8 +174,9 @@ const styles = StyleSheet.create({
     backgroundColor: colors.card,
   },
   selectedFilter: { backgroundColor: colors.orange },
-  filterText: { ...typography.label },
-  selectedFilterText: { ...typography.action },
+  filterText: { ...typography.action, color: colors.secondary },
+  selectedFilterText: { color: colors.text },
+  pressed: { opacity: 0.8 },
   row: { gap, marginBottom: gap },
   card: { flex: 1, minWidth: 0, padding: 8, borderRadius: layout.cardRadius, backgroundColor: colors.card },
   image: { width: '100%', aspectRatio: 1.41, borderRadius: layout.imageRadius, backgroundColor: colors.background },

@@ -3,9 +3,13 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SymbolView } from 'expo-symbols';
 import { useRef, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { withScreenTransition } from '@/components/withScreenTransition';
+import { ContentTransition } from '@/components/ContentTransition';
+import { FadeModal } from '@/components/FadeModal';
+import { MotionPressable } from '@/components/MotionPressable';
 import {
   SuroyColors as colors,
   SuroyLayout as layout,
@@ -20,8 +24,13 @@ import { useFavorites } from '@/hooks/use-favorites';
 import { useTrips } from '@/hooks/use-trips';
 
 const tabs = ['Description', 'Information', 'Transportation'] as const;
+type DestinationTab = (typeof tabs)[number];
+const actionHeight = 44;
+const actionGap = 10;
 
-export default function DestinationDetailsScreen() {
+export default withScreenTransition(DestinationDetailsScreen);
+
+function DestinationDetailsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { catalog: { destinations }, status } = useDestinationCatalog();
   const destination = destinations.find((place) => place.id === id);
@@ -33,9 +42,9 @@ export default function DestinationDetailsScreen() {
           {status === 'loading' ? <ActivityIndicator color={colors.orange} /> : (
             <Text accessibilityRole="header" style={typography.sectionTitle}>Destination unavailable</Text>
           )}
-          <Pressable accessibilityRole="button" onPress={goBack} style={SuroyPrimaryButton.container}>
+          <MotionPressable accessibilityRole="button" onPress={goBack} style={SuroyPrimaryButton.container}>
             <Text style={SuroyPrimaryButton.label}>Go back</Text>
-          </Pressable>
+          </MotionPressable>
         </View>
       </SafeAreaView>
     );
@@ -54,26 +63,42 @@ function goBack() {
 
 function DestinationDetails({ destination }: { destination: Destination }) {
   const [viewportHeight, setViewportHeight] = useState(800);
-  const { bottom } = useSafeAreaInsets();
+  const [activeTab, setActiveTab] = useState<DestinationTab>('Description');
   const heroHeight = Math.min(460, Math.max(200, viewportHeight * 0.4));
 
   return (
-    <View style={styles.screen} onLayout={({ nativeEvent }) => setViewportHeight(nativeEvent.layout.height)}>
+    <SafeAreaView edges={['top']} style={styles.screen} onLayout={({ nativeEvent }) => setViewportHeight(nativeEvent.layout.height)}>
       <StatusBar style="dark" />
-      <ScrollView contentInsetAdjustmentBehavior="never">
+      <ScrollView contentInsetAdjustmentBehavior="never" stickyHeaderIndices={[2]}>
         <DestinationHero destination={destination} height={heroHeight} />
-        <SafeAreaView edges={['left', 'right']} style={styles.screen}>
-          <View style={[styles.content, { paddingBottom: bottom + 28 }]}>
-            <View style={styles.heading}>
-              <Text accessibilityRole="header" style={styles.title}>{destination.name}</Text>
-              <Text style={styles.metadata}>{destination.category} | {destination.location}</Text>
-            </View>
-            <DestinationInfoTabs destination={destination} />
+        <SafeAreaView edges={['left', 'right']}>
+          <View style={[styles.content, styles.heading]}>
+            <Text accessibilityRole="header" style={styles.title}>{destination.name}</Text>
+            <Text style={styles.metadata}>{destination.category} | {destination.location}</Text>
+          </View>
+        </SafeAreaView>
+        <SafeAreaView edges={['left', 'right']} style={styles.tabBar}>
+          <View accessibilityRole="tablist" style={[styles.content, styles.tabs]}>
+            {tabs.map((tab) => (
+              <MotionPressable
+                key={tab}
+                accessibilityRole="tab"
+                aria-selected={tab === activeTab}
+                onPress={() => setActiveTab(tab)}
+                style={styles.tab}>
+                <Text style={[styles.tabText, tab === activeTab && styles.activeTab]}>{tab}</Text>
+              </MotionPressable>
+            ))}
+          </View>
+        </SafeAreaView>
+        <SafeAreaView edges={['left', 'right', 'bottom']}>
+          <View style={[styles.content, styles.details]}>
+            <DestinationTabContent destination={destination} activeTab={activeTab} />
             <DestinationActionButtons destination={destination} />
           </View>
         </SafeAreaView>
       </ScrollView>
-    </View>
+    </SafeAreaView>
   );
 }
 
@@ -85,13 +110,13 @@ function DestinationHero({ destination, height }: { destination: Destination; he
     <View style={[styles.hero, { height }]}>
       <Image source={destination.image} contentFit="cover" style={StyleSheet.absoluteFill} />
       <Image source={require('@/assets/images/destination-fade.svg')} contentFit="fill" style={styles.fade} />
-      <SafeAreaView edges={['top', 'left', 'right']} style={styles.heroSafeArea}>
+      <SafeAreaView edges={['left', 'right']} style={styles.heroSafeArea}>
         <View style={styles.heroActions}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Go back" onPress={goBack} style={styles.iconButton}>
+          <MotionPressable accessibilityRole="button" accessibilityLabel="Go back" onPress={goBack} style={styles.iconButton}>
             <SymbolView name={{ ios: 'arrow.left', android: 'arrow_back', web: 'arrow_back' }}
               size={25} tintColor={colors.orange} accessible={false} />
-          </Pressable>
-          <Pressable
+          </MotionPressable>
+          <MotionPressable
             accessibilityRole="button"
             accessibilityLabel={favorite ? 'Remove favorite' : 'Add favorite'}
             accessibilityState={{ selected: favorite }}
@@ -101,15 +126,14 @@ function DestinationHero({ destination, height }: { destination: Destination; he
               name={{ ios: favorite ? 'heart.fill' : 'heart', android: 'favorite', web: 'favorite' }}
               size={22} tintColor={favorite ? colors.card : colors.orange} accessible={false}
             />
-          </Pressable>
+          </MotionPressable>
         </View>
       </SafeAreaView>
     </View>
   );
 }
 
-function DestinationInfoTabs({ destination }: { destination: Destination }) {
-  const [activeTab, setActiveTab] = useState<(typeof tabs)[number]>('Description');
+function DestinationTabContent({ destination, activeTab }: { destination: Destination; activeTab: DestinationTab }) {
   const information = [
     ['Entrance fee', formatEntranceFee(destination.entranceFee)],
     ['Opening hours', destination.operatingHours ?? unavailable],
@@ -118,19 +142,7 @@ function DestinationInfoTabs({ destination }: { destination: Destination }) {
     ['Contact information', destination.contactInformation ?? unavailable],
   ];
   return (
-    <View>
-      <View accessibilityRole="tablist" style={styles.tabs}>
-        {tabs.map((tab) => (
-          <Pressable
-            key={tab}
-            accessibilityRole="tab"
-            aria-selected={tab === activeTab}
-            onPress={() => setActiveTab(tab)}
-            style={styles.tab}>
-            <Text style={[styles.tabText, tab === activeTab && styles.activeTab]}>{tab}</Text>
-          </Pressable>
-        ))}
-      </View>
+    <ContentTransition transitionKey={activeTab}>
       {activeTab === 'Transportation' ? (
         <TransportationDetails options={destination.transportation ?? []} />
       ) : (
@@ -140,7 +152,7 @@ function DestinationInfoTabs({ destination }: { destination: Destination }) {
             : information.map(([label, value]) => <DetailRow key={label} label={label} value={value} />)}
         </View>
       )}
-    </View>
+    </ContentTransition>
   );
 }
 
@@ -219,19 +231,19 @@ function DestinationActionButtons({ destination }: { destination: Destination })
 
   return (
     <View style={styles.actions}>
-      <Pressable onPress={addToTrip} accessibilityRole="button" style={[SuroyPrimaryButton.container, styles.action]}>
-        <Text style={styles.primaryLabel}>Add to trip</Text>
-      </Pressable>
       {confirmation ? <Text accessibilityLiveRegion="polite" style={styles.body}>{confirmation}</Text> : null}
-      <Pressable
+      <MotionPressable onPress={addToTrip} accessibilityRole="button" style={[SuroyPrimaryButton.container, styles.action]}>
+        <Text style={styles.primaryLabel}>Add to trip</Text>
+      </MotionPressable>
+      <MotionPressable
         disabled={!canDrive}
         accessibilityRole="button"
         accessibilityHint={canDrive ? undefined : 'Map coordinates are unavailable for this destination.'}
         onPress={() => router.navigate({ pathname: '/map', params: { directionsTo: destination.id } })}
         style={[styles.action, styles.outline, !canDrive && styles.disabled]}>
         <Text style={styles.outlineLabel}>Get directions</Text>
-      </Pressable>
-      <Modal visible={pickingTrip && !!session} animationType="fade" transparent onRequestClose={closePicker}>
+      </MotionPressable>
+      <FadeModal visible={pickingTrip && !!session} transparent onRequestClose={closePicker}>
         <View style={styles.pickerOverlay}>
           <View accessibilityViewIsModal style={styles.picker}>
             <Text accessibilityRole="header" style={typography.sectionTitle}>Add to trip</Text>
@@ -243,29 +255,29 @@ function DestinationActionButtons({ destination }: { destination: Destination })
                   const busy = savingTripId === trip.id;
                   const disabled = added || savingTripId !== undefined;
                   return (
-                    <Pressable key={trip.id} accessibilityRole="button" disabled={disabled}
+                    <MotionPressable key={trip.id} accessibilityRole="button" disabled={disabled}
                       accessibilityState={{ busy, disabled }} style={styles.tripChoice}
                       onPress={() => { void selectTrip(trip); }}>
                       <Text style={typography.cardTitle}>{trip.name || 'Untitled trip'}</Text>
                       <Text style={styles.metadata}>{busy ? 'Adding…' : added ? 'Already added' : formatTripDate(trip.date)}</Text>
-                    </Pressable>
+                    </MotionPressable>
                   );
                 })}
                 {!trips.length && <Text style={typography.body}>You don’t have any trips yet.</Text>}
               </ScrollView>
             )}
             {saveError ? <Text accessibilityRole="alert" style={styles.body}>{saveError}</Text> : null}
-            <Pressable accessibilityRole="button" disabled={savingTripId !== undefined}
+            <MotionPressable accessibilityRole="button" disabled={savingTripId !== undefined}
               onPress={newTrip} style={[SuroyPrimaryButton.container, styles.action]}>
               <Text style={styles.primaryLabel}>Create a new trip</Text>
-            </Pressable>
-            <Pressable accessibilityRole="button" disabled={savingTripId !== undefined}
+            </MotionPressable>
+            <MotionPressable accessibilityRole="button" disabled={savingTripId !== undefined}
               onPress={closePicker} style={styles.action}>
               <Text style={typography.action}>Cancel</Text>
-            </Pressable>
+            </MotionPressable>
           </View>
         </View>
-      </Modal>
+      </FadeModal>
     </View>
   );
 }
@@ -284,10 +296,10 @@ const styles = StyleSheet.create({
     maxWidth: layout.maxWidth,
     alignSelf: 'center',
     paddingHorizontal: layout.gutter,
-    paddingTop: 20,
-    gap: 27,
   },
-  heading: { gap: 15 },
+  heading: { paddingTop: 20, paddingBottom: 27, gap: 15 },
+  tabBar: { backgroundColor: colors.background },
+  details: { paddingBottom: 12, gap: 27 },
   title: { ...typography.pageTitle, maxWidth: '78%' },
   metadata: { ...typography.label },
   tabs: { flexDirection: 'row', gap: 4 },
@@ -299,15 +311,13 @@ const styles = StyleSheet.create({
     borderRadius: layout.cardRadius,
     paddingHorizontal: 17,
     paddingVertical: 18,
-    minHeight: 128,
-    justifyContent: 'center',
     gap: 12,
   },
   body: { ...typography.body, lineHeight: 20 },
   transportationOptions: { gap: 12 },
   infoRow: { gap: 4 },
-  actions: { gap: 10, marginTop: 13 },
-  action: { minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: layout.cardRadius, padding: 8 },
+  actions: { gap: actionGap },
+  action: { minHeight: actionHeight, alignItems: 'center', justifyContent: 'center', borderRadius: layout.cardRadius, padding: 8 },
   primaryLabel: { ...SuroyPrimaryButton.label, fontSize: 14, textAlign: 'center' },
   outline: { borderWidth: 1.5, borderColor: colors.orange },
   disabled: { opacity: 0.55 },

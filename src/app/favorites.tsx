@@ -5,6 +5,7 @@ import { SymbolView } from 'expo-symbols';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { withScreenTransition } from '@/components/withScreenTransition';
 import { FavoriteButton } from '@/components/FavoriteButton';
 import {
   SuroyColors as colors,
@@ -16,7 +17,9 @@ import type { Destination } from '@/data/destinations';
 import { useDestinationCatalog } from '@/hooks/use-destination-catalog';
 import { useFavorites } from '@/hooks/use-favorites';
 
-export default function FavoritesScreen() {
+export default withScreenTransition(FavoritesScreen);
+
+function FavoritesScreen() {
   const { catalog: { destinations } } = useDestinationCatalog();
   const { favoriteIds } = useFavorites();
   // Use the shared destination records so saved cards display the same details as discovery.

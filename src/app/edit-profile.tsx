@@ -9,7 +9,6 @@ import {
   Keyboard,
   KeyboardAvoidingView,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -18,6 +17,8 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { withScreenTransition } from '@/components/withScreenTransition';
+import { MotionPressable } from '@/components/MotionPressable';
 import { ProfileAvatar } from '@/components/ProfileAvatar';
 import {
   SuroyColors as colors,
@@ -27,7 +28,9 @@ import {
 } from '@/constants/theme';
 import { useProfile } from '@/hooks/use-profile';
 
-export default function EditProfileScreen() {
+export default withScreenTransition(EditProfileScreen);
+
+function EditProfileScreen() {
   const { profile, photoUrl, updateName, updatePhoto } = useProfile();
   const [nameDraft, setName] = useState<string>();
   const [photoDraft, setPhoto] = useState<ImagePickerAsset>();
@@ -114,20 +117,20 @@ export default function EditProfileScreen() {
           <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
             <View style={styles.header}>
               <Text accessibilityRole="header" style={styles.title}>Edit Profile</Text>
-              <Pressable accessibilityRole="button" accessibilityLabel="Go back" onPress={goBack} style={styles.back}>
+              <MotionPressable accessibilityRole="button" accessibilityLabel="Go back" onPress={goBack} style={styles.back}>
                 <SymbolView
                   name={{ ios: 'arrow.left', android: 'arrow_back', web: 'arrow_back' }}
                   size={25}
                   tintColor={colors.orange}
                   accessible={false}
                 />
-              </Pressable>
+              </MotionPressable>
             </View>
             <View style={styles.photo}>
               <ProfileAvatar initials={profile.initials} photoUrl={photoDraft?.uri ?? photoUrl} />
-              <Pressable accessibilityRole="button" onPress={choosePhoto} disabled={saving} style={styles.photoButton}>
+              <MotionPressable accessibilityRole="button" onPress={choosePhoto} disabled={saving} style={styles.photoButton}>
                 <Text style={typography.action}>{photoUrl || photoDraft ? 'Change photo' : 'Choose profile photo'}</Text>
-              </Pressable>
+              </MotionPressable>
               {!!photoError && <Text accessibilityRole="alert" style={styles.photoError}>{photoError}</Text>}
             </View>
             <View style={styles.field}>
@@ -147,14 +150,14 @@ export default function EditProfileScreen() {
               <Text style={styles.label}>Email (cannot be changed here)</Text>
               <Text selectable style={styles.email}>{profile.email}</Text>
             </View>
-            <Pressable
+            <MotionPressable
               accessibilityRole="button"
               accessibilityState={{ busy: saving, disabled }}
               disabled={disabled}
               onPress={save}
               style={[SuroyPrimaryButton.container, styles.save, disabled && styles.disabled]}>
               <Text style={styles.saveLabel}>Save Changes</Text>
-            </Pressable>
+            </MotionPressable>
           </ScrollView>
         </KeyboardAvoidingView>
       </SafeAreaView>

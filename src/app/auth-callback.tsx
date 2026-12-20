@@ -3,11 +3,14 @@ import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { withScreenTransition } from '@/components/withScreenTransition';
 import { MainScreenBackground } from '@/components/MainScreenBackground';
 import { SuroyColors, SuroyLayout, SuroyType } from '@/constants/theme';
 import { supabase } from '@/data/supabase';
 
-export default function AuthCallbackScreen() {
+export default withScreenTransition(AuthCallbackScreen);
+
+function AuthCallbackScreen() {
   const { code } = useLocalSearchParams<{ code?: string }>();
   const exchange = useRef<{ code: string; result: Promise<boolean> } | null>(null);
   const [failed, setFailed] = useState(false);

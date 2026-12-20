@@ -5,6 +5,7 @@ import { SymbolView } from 'expo-symbols';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { withScreenTransition } from '@/components/withScreenTransition';
 import { SuroyColors as colors, SuroyLayout as layout, SuroyType as typography } from '@/constants/theme';
 
 const sections = [
@@ -30,7 +31,9 @@ const sections = [
   },
 ] as const;
 
-export default function PrivacyPolicyScreen() {
+export default withScreenTransition(PrivacyPolicyScreen);
+
+function PrivacyPolicyScreen() {
   function goBack() {
     if (router.canGoBack()) router.back();
     else router.replace('/profile');
