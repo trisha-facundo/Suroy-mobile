@@ -28,7 +28,7 @@ import {
 import { formatEntranceFee, type Destination } from '@/data/destinations';
 import { estimateTripBudget, formatTripBudget, hasMissingFares, localCalendarDate, parseTravelDate, startOfToday } from '@/data/trips';
 import { useDestinationCatalog } from '@/hooks/use-destination-catalog';
-import { useTrips } from '@/hooks/use-trips';
+import { useTrips } from '@/hooks/trip-context';
 
 const dateFormat = new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium' });
 

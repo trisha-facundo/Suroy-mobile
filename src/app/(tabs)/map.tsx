@@ -22,11 +22,12 @@ function openDestination(id: string) {
 export default withScreenTransition(MapScreen, 0);
 
 function MapScreen() {
-  const { directionsTo: requestedDestination } = useLocalSearchParams<{ directionsTo?: string }>();
+  const { directionsTo: requestedDestination, tripId: requestedTripId } =
+    useLocalSearchParams<{ directionsTo?: string; tripId?: string }>();
   const {
     directionsTo, setDirectionsTo, destinations, catalogStatus, target, targetId, route, manual,
     setManualStart, usingManualStart, choosingStart, mapLocation, tracking, locatedPosition,
-    locationError, canImproveAccuracy, start, stop, stopDirections,
+    locationError, canImproveAccuracy, start, stop, stopDirections, nearTripId,
   } = useMapNavigation();
   const destinationMap = useMemo(() => getDestinationMapData(destinations, target), [destinations, target]);
   const [zoom, setZoom] = useState(initialMapView.zoom);
@@ -63,13 +64,13 @@ function MapScreen() {
     // A plain visit to the Map tab can omit the query param. Only a destination
     // link starts directions, and the tab layout keeps that session alive.
     if (typeof requestedDestination === 'string' && requestedDestination) {
-      setDirectionsTo(requestedDestination);
+      setDirectionsTo(requestedDestination, requestedTripId || undefined);
     }
-  }, [requestedDestination, setDirectionsTo]));
+  }, [requestedDestination, requestedTripId, setDirectionsTo]));
 
   function endDirections() {
     stopDirections();
-    router.setParams({ directionsTo: undefined });
+    router.setParams({ directionsTo: undefined, tripId: undefined });
   }
 
   function retryDirections() {
@@ -125,6 +126,12 @@ function MapScreen() {
         {directionsTo && (
           <ContentTransition transitionKey={directionsTo} style={styles.directions}>
             <Text style={typography.cardTitle}>{target ? `Driving to ${target.name}` : 'Driving directions'}</Text>
+            {nearTripId && (
+              <MotionPressable accessibilityRole="button" style={styles.retry}
+                onPress={() => router.navigate({ pathname: '/edit-trip/[id]', params: { id: nearTripId } })}>
+                <Text style={typography.action}>Near your stop · Open trip</Text>
+              </MotionPressable>
+            )}
             {roadDestination && <Text style={typography.body}>Drive to {roadDestination}.</Text>}
             {arrivalDistance && (
               <Text style={typography.body}>

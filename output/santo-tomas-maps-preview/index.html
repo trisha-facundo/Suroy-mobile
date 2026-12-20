@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Santo Tomas Google Maps Preview</title>
+  <style>
+    :root { font: 16px/1.45 system-ui, sans-serif; color: #1c302b; background: #f3f6f2; }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    main { max-width: 1280px; margin: auto; padding: clamp(16px, 3vw, 36px); }
+    h1 { margin: 0 0 4px; font-size: clamp(24px, 4vw, 36px); }
+    header p { margin: 0 0 20px; color: #52655d; }
+    .workspace { display: grid; grid-template-columns: minmax(250px, 320px) minmax(0, 1fr); gap: 16px; }
+    .panel, #map { border: 1px solid #d5e0d9; border-radius: 16px; background: white; }
+    .panel { padding: 16px; }
+    #map { min-height: min(680px, 75vh); overflow: hidden; }
+    form, .shortcuts { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
+    label { flex-basis: 100%; font-weight: 650; }
+    input, button { min-height: 42px; border: 1px solid #bdcbc3; border-radius: 8px; padding: 8px 10px; font: inherit; }
+    input { min-width: 0; flex: 1; }
+    button { background: #f0f7f3; color: #1c302b; cursor: pointer; }
+    button[type="submit"] { background: #175e4b; color: white; border-color: #175e4b; }
+    button:disabled { opacity: .58; cursor: default; }
+    a { color: #175e4b; }
+    #results { list-style: none; padding: 0; margin: 0; }
+    #results button { text-align: left; width: 100%; margin-bottom: 8px; }
+    #results span { display: block; font-size: .88rem; color: #52655d; }
+    #status { min-height: 2.9em; margin: 12px 0; }
+    #key-form[hidden] { display: none; }
+    @media (max-width: 680px) {
+      .workspace { grid-template-columns: 1fr; }
+      #map { min-height: 58vh; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Santo Tomas map preview</h1>
+      <p>Search Google Maps for places in Santo Tomas, Davao del Norte.</p>
+    </header>
+    <div class="workspace">
+      <section class="panel" aria-label="Place search">
+        <form id="key-form" hidden>
+          <label for="key">Google Maps demo key</label>
+          <input id="key" type="password" autocomplete="off" required>
+          <button type="submit">Load</button>
+        </form>
+        <form id="search-form">
+          <label for="query">Place name</label>
+          <input id="query" type="search" value="Flying V" required>
+          <button type="submit" disabled>Search</button>
+        </form>
+        <div class="shortcuts">
+          <button type="button" data-query="Flying V" disabled>Flying V</button>
+          <button type="button" data-query="Jericho's Grandalay Resort" disabled>Grandalay Resort</button>
+          <button type="button" id="reference" disabled>Zoom to Flying V area</button>
+        </div>
+        <p id="status" role="status">Loading Google Maps…</p>
+        <ul id="results" aria-label="Google Places results"></ul>
+        <a href="https://www.google.com/maps/search/?api=1&amp;query=7.52276%2C125.62800" target="_blank" rel="noopener">Open the Flying V area on Google Maps</a>
+      </section>
+      <div id="map" role="region" aria-label="Google map of Santo Tomas"></div>
+    </div>
+  </main>
+  <script type="module">
+    const reference = { lat: 7.52276, lng: 125.62800 };
+    const locality = 'Santo Tomas, Davao del Norte, Philippines';
+    const searchBounds = { south: 7.44, west: 125.51, north: 7.62, east: 125.71 };
+    const status = document.getElementById('status');
+    const results = document.getElementById('results');
+    const searchForm = document.getElementById('search-form');
+    const searchButton = searchForm.querySelector('button');
+    const shortcuts = document.querySelectorAll('[data-query]');
+    const query = document.getElementById('query');
+    const keyForm = document.getElementById('key-form');
+    const referenceButton = document.getElementById('reference');
+    let map;
+    let Place;
+    let AdvancedMarkerElement;
+    let markers = [];
+    let searching = false;
+
+    function focusPlace(location) {
+      map.panTo(location);
+      map.setZoom(20);
+    }
+
+    async function search() {
+      const name = query.value.trim();
+      if (!name || !Place || searching) return;
+      searching = true;
+      searchButton.disabled = true;
+      shortcuts.forEach((button) => { button.disabled = true; });
+      status.textContent = `Searching Google Places for “${name}”…`;
+      results.replaceChildren();
+      markers.forEach((marker) => { marker.map = null; });
+      markers = [];
+
+      try {
+        const { places } = await Place.searchByText({
+          textQuery: `${name}, ${locality}`,
+          fields: ['displayName', 'formattedAddress', 'location'],
+          locationRestriction: searchBounds,
+          maxResultCount: 8,
+          region: 'ph',
+        });
+        status.textContent = places.length
+          ? `${places.length} Google Places ${places.length === 1 ? 'result' : 'results'} for “${name}”.`
+          : `Google Places returned no results for “${name}” in the search area.`;
+        for (const place of places) {
+          if (!place.location) continue;
+          const item = document.createElement('li');
+          const button = document.createElement('button');
+          const title = document.createElement('strong');
+          const address = document.createElement('span');
+          button.type = 'button';
+          title.textContent = place.displayName ?? 'Unnamed place';
+          address.textContent = place.formattedAddress ?? '';
+          button.append(title, address);
+          button.addEventListener('click', () => focusPlace(place.location));
+          item.append(button);
+          results.append(item);
+          markers.push(new AdvancedMarkerElement({ map, position: place.location, title: title.textContent }));
+        }
+        if (places[0]?.location) focusPlace(places[0].location);
+      } catch {
+        status.textContent = 'Google Places could not complete the search. Check demo-key access or its daily limit.';
+      } finally {
+        searching = false;
+        searchButton.disabled = false;
+        shortcuts.forEach((button) => { button.disabled = false; });
+      }
+    }
+
+    window.gm_authFailure = () => {
+      status.textContent = 'Google Maps could not authenticate the demo key for this preview.';
+      searchButton.disabled = true;
+      shortcuts.forEach((button) => { button.disabled = true; });
+    };
+
+    function loadMaps(demoKey) {
+      const script = document.createElement('script');
+      const url = new URL('https://maps.googleapis.com/maps/api/js');
+      url.search = new URLSearchParams({ key: demoKey, loading: 'async', callback: 'initPreview', region: 'PH', language: 'en' });
+      window.initPreview = async () => {
+        try {
+          const [{ Map }, places, marker] = await Promise.all([
+            google.maps.importLibrary('maps'),
+            google.maps.importLibrary('places'),
+            google.maps.importLibrary('marker'),
+          ]);
+          Place = places.Place;
+          AdvancedMarkerElement = marker.AdvancedMarkerElement;
+          map = new Map(document.getElementById('map'), { center: reference, zoom: 19, mapId: 'DEMO_MAP_ID' });
+          searchButton.disabled = false;
+          shortcuts.forEach((button) => { button.disabled = false; });
+          referenceButton.disabled = false;
+          void search();
+        } catch {
+          status.textContent = 'Google Maps could not initialize. Check demo-key access and reload.';
+        }
+      };
+      script.async = true;
+      script.src = url;
+      script.onerror = () => { status.textContent = 'Google Maps could not load. Check your connection and reload.'; };
+      document.head.append(script);
+    }
+
+    searchForm.addEventListener('submit', (event) => {
+      event.preventDefault();
+      void search();
+    });
+    shortcuts.forEach((button) => button.addEventListener('click', () => {
+      query.value = button.dataset.query;
+      void search();
+    }));
+    referenceButton.addEventListener('click', () => focusPlace(reference));
+    keyForm.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const key = document.getElementById('key');
+      loadMaps(key.value.trim());
+      keyForm.reset();
+      keyForm.hidden = true;
+    });
+    const { demoKey } = await fetch('/config').then((response) => response.json()).catch(() => ({}));
+    if (demoKey) loadMaps(demoKey);
+    else {
+      keyForm.hidden = false;
+      status.textContent = 'Enter your demo key to load the map.';
+    }
+  </script>
+</body>
+</html>

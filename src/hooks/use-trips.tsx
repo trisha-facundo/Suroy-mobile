@@ -1,31 +1,18 @@
-import { createContext, useContext, useState, type PropsWithChildren } from 'react';
+import { router, useRootNavigationState } from 'expo-router';
+import { useEffect, useState, type PropsWithChildren } from 'react';
 
 import { demoTrips } from '@/data/demo-trips';
-import { estimateTripBudget, type NewTrip, type Trip } from '@/data/trips';
+import { applyTripProgress, estimateTripBudget, type NewTrip, type Trip, type TripProgressAction } from '@/data/trips';
 import {
-  createTrip as persistTrip, deleteTrip, fetchTrips, fillMissingTripBudgets, saveTrip, saveTripDestination,
+  createTrip as persistTrip, deleteTrip, fetchTrips, fillMissingTripBudgets, saveTrip, saveTripDestination, saveTripProgress,
 } from '@/services/personal-data';
+import { listenForVisitReminders, reconcileVisitReminders } from '@/services/trip-visit-reminders';
 
+import { TripContext, type BudgetPreference } from './trip-context';
 import { useAccountRecords } from './use-account-records';
 import { useAuth } from './use-auth';
 import { isDemoCatalog, useDestinationCatalog } from './use-destination-catalog';
 
-export type { Trip } from '@/data/trips';
-
-type BudgetPreference = { amount: number; people: number };
-
-type TripContextValue = {
-  trips: Trip[];
-  loading: boolean;
-  budgetPreference: BudgetPreference | undefined;
-  saveBudgetPreference: (budget: BudgetPreference) => Promise<void>;
-  createTrip: (trip: NewTrip, requestId: string) => Promise<void>;
-  addDestination: (tripId: string, destinationId: string) => Promise<void>;
-  updateTrip: (trip: Trip) => Promise<void>;
-  removeTrip: (tripId: string) => Promise<void>;
-};
-
-const TripContext = createContext<TripContextValue | null>(null);
 const emptyTrips: Trip[] = [];
 
 export function TripProvider({ children }: PropsWithChildren) {
@@ -39,6 +26,17 @@ export function TripProvider({ children }: PropsWithChildren) {
   }
   const records = useAccountRecords(userId, userId && isDemoCatalog ? demoTrips : emptyTrips,
     isDemoCatalog ? undefined : fetchTrips);
+  const navigationReady = Boolean(useRootNavigationState()?.key);
+  const reminderTrips = records.loading ? undefined : records.value;
+
+  useEffect(() => {
+    reconcileVisitReminders(userId, reminderTrips);
+  }, [userId, reminderTrips]);
+
+  useEffect(() => {
+    if (!userId || !navigationReady) return;
+    return listenForVisitReminders(userId, (id) => router.navigate({ pathname: '/edit-trip/[id]', params: { id } }));
+  }, [userId, navigationReady]);
 
   async function saveBudgetPreference(preference: BudgetPreference) {
     if (userId) {
@@ -76,7 +74,8 @@ export function TripProvider({ children }: PropsWithChildren) {
   async function createTrip(draft: NewTrip, requestId: string) {
     if (!userId) throw new Error('Account changed.');
     let id = `demo-${requestId}`;
-    await records.mutate(userId, (trips) => trips.some((trip) => trip.id === id) ? trips : [...trips, { ...draft, id }],
+    await records.mutate(userId, (trips) => trips.some((trip) => trip.id === id) ? trips :
+      [...trips, { ...draft, id, visitedDestinationIds: [], completedAt: null }],
       async (ownerId, signal) => {
         id = await persistTrip(ownerId, draft, requestId, signal);
       });
@@ -84,13 +83,30 @@ export function TripProvider({ children }: PropsWithChildren) {
 
   async function updateTrip(updatedTrip: Trip) {
     if (!userId) throw new Error('Account changed.');
-    await records.mutate(userId, (trips) => trips.map((trip) => trip.id === updatedTrip.id ? updatedTrip : trip),
+    await records.mutate(userId, (trips) => trips.map((trip) => trip.id === updatedTrip.id ? {
+      ...updatedTrip,
+      completedAt: trip.completedAt,
+      visitedDestinationIds: trip.visitedDestinationIds.filter((id) => updatedTrip.destinationIds.includes(id)),
+    } : trip),
       (ownerId, signal) => saveTrip(ownerId, updatedTrip, signal));
   }
 
+  async function setTripProgress(tripId: string, action: TripProgressAction) {
+    const trip = userId && records.currentValue(userId).find(({ id }) => id === tripId);
+    if (!userId || !trip) throw new Error('Trip unavailable.');
+    if ('destinationId' in action && (trip.completedAt || !trip.destinationIds.includes(action.destinationId))) {
+      throw new Error('Stop unavailable.');
+    }
+
+    let completedAt = action.type === 'finish' ? trip.completedAt ?? new Date().toISOString() : null;
+    await records.mutate(userId,
+      (trips) => trips.map((item) => item.id === tripId ? applyTripProgress(item, action, completedAt) : item),
+      async (_ownerId, signal) => { completedAt = await saveTripProgress(tripId, action, signal); });
+  }
+
   async function addDestination(tripId: string, destinationId: string) {
-    if (!userId || !records.currentValue(userId).some(({ id }) => id === tripId)) {
-      throw new Error('Trip unavailable.');
+    if (!userId || !records.currentValue(userId).some(({ id, completedAt }) => id === tripId && !completedAt)) {
+      throw new Error('This trip is unavailable or completed.');
     }
     await records.mutate(userId, (trips) => trips.map((trip) =>
       trip.id === tripId && !trip.destinationIds.includes(destinationId)
@@ -107,14 +123,8 @@ export function TripProvider({ children }: PropsWithChildren) {
 
   return (
     <TripContext.Provider value={{ trips: records.value, loading: records.loading, budgetPreference: budgetDraft.preference,
-      saveBudgetPreference, createTrip, addDestination, updateTrip, removeTrip }}>
+      saveBudgetPreference, createTrip, addDestination, updateTrip, setTripProgress, removeTrip }}>
       {children}
     </TripContext.Provider>
   );
-}
-
-export function useTrips() {
-  const value = useContext(TripContext);
-  if (!value) throw new Error('useTrips requires TripProvider');
-  return value;
 }

@@ -11,6 +11,9 @@ type LocationSession = {
   watching?: boolean;
 };
 
+type LocatedPosition = { coordinates: Coordinates; notice?: string };
+type LocateResult = { position: LocatedPosition } | { error: string };
+
 const locationUnavailable = 'No location fix was available.';
 const locationDenied = 'Allow location access in your settings to use this feature.';
 const firstFixTimeoutMs = 20000;
@@ -21,7 +24,7 @@ export function useMapLocation() {
   const session = useRef<LocationSession | null>(null);
   const [tracking, setTracking] = useState(false);
   const [location, setLocation] = useState<Coordinates | null>(null);
-  const [locatedPosition, setLocatedPosition] = useState<{ coordinates: Coordinates; notice?: string }>();
+  const [locatedPosition, setLocatedPosition] = useState<LocatedPosition>();
   const [origin, setOrigin] = useState<Coordinates | null>(null);
   const [sessionKey, setSessionKey] = useState<string>();
   const [error, setError] = useState<string | null>(null);
@@ -52,7 +55,7 @@ export function useMapLocation() {
     };
   }, [stop]);
 
-  const start = useCallback(async (key?: string, improveAccuracy = false) => {
+  const start = useCallback(async (key?: string, improveAccuracy = false, onLocate?: (result: LocateResult) => void) => {
     if (session.current && session.current.key === key) return;
     if (session.current) finishSession();
     const active: LocationSession = { key };
@@ -74,12 +77,14 @@ export function useMapLocation() {
       if (key === undefined) {
         const age = timestamp === undefined ? 0 : Date.now() - timestamp;
         if (!Number.isFinite(age) || age > recentPositionMs) return;
-        setLocatedPosition({
+        const position = {
           coordinates: point,
           notice: notice ?? (age > 10000 ? lastKnownNotice
             : accuracy != null && accuracy > 100 ? 'Showing your approximate location.' : undefined),
-        });
+        };
+        setLocatedPosition(position);
         finishSession();
+        onLocate?.({ position });
         return;
       }
       clearTimeout(active.firstFixTimeout);
@@ -99,6 +104,7 @@ export function useMapLocation() {
         }
         setLocatedPosition(undefined);
         finishSession();
+        onLocate?.({ error: message });
       } else {
         stop();
       }

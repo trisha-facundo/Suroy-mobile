@@ -16,6 +16,7 @@ import { SuroyColors as colors, SuroyType as type } from '@/constants/theme';
 type DeleteTripConfirmationModalProps = {
   visible: boolean;
   tripName: string;
+  destinationName?: string;
   onCancel: () => void;
   onConfirm: () => void | Promise<void>;
 };
@@ -24,6 +25,7 @@ type DeleteTripConfirmationModalProps = {
 export function DeleteTripConfirmationModal({
   visible,
   tripName,
+  destinationName,
   onCancel,
   onConfirm,
 }: DeleteTripConfirmationModalProps) {
@@ -69,7 +71,7 @@ export function DeleteTripConfirmationModal({
             style={styles.modalContent}
           >
             <Text style={[styles.message, { fontSize: 15, lineHeight: messageSize * 1 }]}>
-              Are you sure you want to delete{'\n'}‘{tripName}’?
+              {destinationName ? `Remove “${destinationName}” from “${tripName}”?` : `Are you sure you want to delete\n‘${tripName}’?`}
             </Text>
 
             {errorMessage !== '' && <Text accessibilityRole="alert" style={styles.error}>{errorMessage}</Text>}
@@ -79,12 +81,12 @@ export function DeleteTripConfirmationModal({
                 onPress={onCancel} disabled={isDeleting} style={styles.cancelButton}>
                 <Text style={styles.cancelText}>cancel</Text>
               </MotionPressable>
-              <MotionPressable accessibilityRole="button" accessibilityLabel="Delete trip"
+              <MotionPressable accessibilityRole="button" accessibilityLabel={destinationName ? 'Remove destination' : 'Delete trip'}
                 accessibilityState={{ busy: isDeleting, disabled: isDeleting }}
                 onPress={confirmDelete} disabled={isDeleting} style={styles.deleteButton}>
                 {isDeleting
                   ? <ActivityIndicator color="#FFFFFF" />
-                  : <Text style={styles.deleteText}>Delete</Text>}
+                  : <Text style={styles.deleteText}>{destinationName ? 'Remove' : 'Delete'}</Text>}
               </MotionPressable>
             </View>
           </LinearGradient>

@@ -1,4 +1,4 @@
-import type { NewTrip, Trip } from '@/data/trips';
+import type { NewTrip, Trip, TripProgressAction } from '@/data/trips';
 
 import { readSupabasePages } from './read-supabase-pages';
 import { supabase } from './supabase-auth';
@@ -9,6 +9,8 @@ type TripRow = {
   travel_date: string | null;
   budget_php: number | string | null;
   destination_ids: string[];
+  visited_destination_ids: string[];
+  completed_at: string | null;
 };
 
 const numericId = /^[1-9]\d{0,18}$/;
@@ -57,7 +59,8 @@ export async function saveFavorite(userId: string, id: string, saved: boolean, s
 export async function fetchTrips(userId: string, signal: AbortSignal): Promise<Trip[]> {
   const db = client();
   const rows = await readSupabasePages(signal, (limit, after) => {
-    const query = db.from('mobile_personal_trips').select('id, trip_name, travel_date, budget_php, destination_ids')
+    const query = db.from('mobile_personal_trips')
+      .select('id, trip_name, travel_date, budget_php, destination_ids, visited_destination_ids, completed_at')
       .eq('user_id', userId).order('trip_id').limit(limit).abortSignal(signal);
     if (after !== undefined) query.gt('trip_id', after);
     return query.returns<TripRow[]>();
@@ -68,7 +71,19 @@ export async function fetchTrips(userId: string, signal: AbortSignal): Promise<T
     date: row.travel_date ?? '',
     budget: row.budget_php === null || !Number.isFinite(Number(row.budget_php)) ? null : Number(row.budget_php),
     destinationIds: row.destination_ids,
+    visitedDestinationIds: row.visited_destination_ids,
+    completedAt: row.completed_at,
   }));
+}
+
+export async function saveTripProgress(tripId: string, action: TripProgressAction, signal: AbortSignal): Promise<string | null> {
+  const destinationId = 'destinationId' in action ? action.destinationId : undefined;
+  if (destinationId !== undefined && !numericId.test(destinationId)) throw new Error('A real destination ID is required.');
+  const { data, error } = await client().rpc('suroy_mobile_set_trip_progress', {
+    p_trip_id: tripId, p_action: action.type, p_destination_id: destinationId ?? null,
+  }).abortSignal(signal);
+  if (error) throw error;
+  return typeof data === 'string' ? data : null;
 }
 
 export async function fillMissingTripBudgets(userId: string, estimates: ReadonlyMap<string, number>, signal: AbortSignal) {

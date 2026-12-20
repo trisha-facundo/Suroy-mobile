@@ -1,4 +1,4 @@
-import type { Coordinates, Destination } from './destinations';
+import type { Destination } from './destinations';
 
 export type Trip = {
   id: string;
@@ -6,9 +6,23 @@ export type Trip = {
   date: string;
   budget: number | null;
   destinationIds: string[];
+  visitedDestinationIds: string[];
+  completedAt: string | null;
 };
 
-export type NewTrip = Omit<Trip, 'id'>;
+export type NewTrip = Omit<Trip, 'id' | 'visitedDestinationIds' | 'completedAt'>;
+
+export type TripProgressAction =
+  | { type: 'visit' | 'undo'; destinationId: string }
+  | { type: 'finish' | 'reopen' };
+
+export function applyTripProgress(trip: Trip, action: TripProgressAction, completedAt: string | null): Trip {
+  if (!('destinationId' in action)) return { ...trip, completedAt };
+  const visited = new Set(trip.visitedDestinationIds);
+  if (action.type === 'visit') visited.add(action.destinationId);
+  else visited.delete(action.destinationId);
+  return { ...trip, visitedDestinationIds: trip.destinationIds.filter((id) => visited.has(id)) };
+}
 
 const tripDateFormats = {
   medium: new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium', timeZone: 'UTC' }),
@@ -18,37 +32,6 @@ const budgetFormat = new Intl.NumberFormat('en-PH', { style: 'currency', currenc
 
 export function formatTripBudget(amount: number) {
   return budgetFormat.format(amount);
-}
-
-export function nearestDestinationFirst(
-  destinationIds: readonly string[],
-  destinations: ReadonlyMap<string, Pick<Destination, 'coordinates' | 'drivingAccess'>>,
-  origin?: Coordinates,
-): readonly string[] {
-  if (!origin || destinationIds.length < 2) return destinationIds;
-
-  const radians = Math.PI / 180;
-  const [originLongitude, originLatitude] = origin;
-  const originLatitudeCosine = Math.cos(originLatitude * radians);
-  let nearestIndex = 0;
-  let nearestDistance = Infinity;
-  for (const [index, id] of destinationIds.entries()) {
-    const destination = destinations.get(id);
-    const coordinates = destination?.coordinates ?? destination?.drivingAccess?.coordinates;
-    if (!coordinates) continue;
-
-    const [longitude, latitude] = coordinates;
-    // The haversine term orders great-circle distances without converting them to kilometers.
-    const distance = Math.sin((latitude - originLatitude) * radians / 2) ** 2
-      + originLatitudeCosine * Math.cos(latitude * radians) * Math.sin((longitude - originLongitude) * radians / 2) ** 2;
-    if (distance < nearestDistance) {
-      nearestIndex = index;
-      nearestDistance = distance;
-    }
-  }
-
-  if (nearestIndex === 0) return destinationIds;
-  return [destinationIds[nearestIndex], ...destinationIds.slice(0, nearestIndex), ...destinationIds.slice(nearestIndex + 1)];
 }
 
 function toCentavos(amount?: number) {

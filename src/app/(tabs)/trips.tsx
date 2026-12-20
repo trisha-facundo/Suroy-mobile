@@ -19,9 +19,8 @@ import {
 
 import { useAuth } from '@/hooks/use-auth';
 import { useDestinationCatalog } from '@/hooks/use-destination-catalog';
-import { useTripLocation } from '@/hooks/use-trip-location';
-import { useTrips, type Trip } from '@/hooks/use-trips';
-import { formatTripDate, nearestDestinationFirst } from '@/data/trips';
+import { useTrips, type Trip } from '@/hooks/trip-context';
+import { formatTripDate } from '@/data/trips';
 
 export default withScreenTransition(TripsScreen, 0);
 
@@ -33,12 +32,9 @@ function TripsScreen() {
     () => new Map(destinations.map((destination) => [destination.id, destination])),
     [destinations],
   );
-  const canOrderStops = trips.some(({ destinationIds }) => destinationIds.length > 1 && destinationIds.some((id) => {
-    const destination = destinationsById.get(id);
-    return destination?.coordinates || destination?.drivingAccess;
-  }));
-  const location = useTripLocation(Boolean(session) && canOrderStops);
-
+  const activeTrips = trips.filter(({ completedAt }) => !completedAt);
+  const completedTrips = trips.filter(({ completedAt }) => completedAt)
+    .sort((first, second) => (second.completedAt ?? '').localeCompare(first.completedAt ?? ''));
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>
       <MainScreenBackground />
@@ -55,11 +51,19 @@ function TripsScreen() {
         </View>
         <View style={styles.tripList}>
           <Text accessibilityRole="header" style={styles.sectionTitle}>Your trips</Text>
-          {session && trips.map((trip, index) => {
-            const [firstDestinationId] = nearestDestinationFirst(trip.destinationIds, destinationsById, location);
+          {session && activeTrips.map((trip, index) => {
+            const [firstDestinationId] = trip.destinationIds;
             return <TripCard key={trip.id} trip={trip} position={index + 1} image={destinationsById.get(firstDestinationId)?.image} />;
           })}
         </View>
+        {session && completedTrips.length > 0 && (
+          <View style={styles.tripList}>
+            <Text accessibilityRole="header" style={styles.sectionTitle}>Completed trips</Text>
+            {completedTrips.map((trip, index) => (
+              <TripCard key={trip.id} trip={trip} position={index + 1} image={destinationsById.get(trip.destinationIds[0])?.image} />
+            ))}
+          </View>
+        )}
       </ScrollView>
     </SafeAreaView>
   );
@@ -74,12 +78,14 @@ function TripCard({ trip, position, image }: {
   const placeCount = trip.destinationIds.length;
   const date = formatTripDate(trip.date, 'long');
   const places = `${placeCount} ${placeCount === 1 ? 'Place' : 'Places'}`;
+  const visitSummary = `${trip.visitedDestinationIds.length} of ${placeCount} visited`;
+  const summary = trip.completedAt || trip.visitedDestinationIds.length ? visitSummary : places;
 
   return (
     <MotionPressable
       onPress={() => requireSession(() => router.push({ pathname: '/edit-trip/[id]', params: { id: trip.id } }))}
       accessibilityRole="button"
-      accessibilityLabel={`Edit ${trip.name}, ${date}, ${places}`}
+      accessibilityLabel={`${trip.completedAt ? 'View completed trip' : 'Edit'} ${trip.name}, ${date}, ${summary}`}
       style={[styles.card, suroyVisuals.container]}
     >
       <View style={styles.thumbnail}>
@@ -96,7 +102,7 @@ function TripCard({ trip, position, image }: {
       </View>
       <View style={styles.tripDetails}>
         <Text numberOfLines={2} style={styles.tripName}>{trip.name}</Text>
-        <Text numberOfLines={2} style={styles.tripMeta}>{date} | {places}</Text>
+        <Text numberOfLines={2} style={styles.tripMeta}>{date} | {summary}</Text>
       </View>
       <SymbolView
         name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }}

@@ -14,7 +14,7 @@ import { suroyVisuals } from '@/constants/suroy-visuals';
 import { SuroyColors as colors, SuroyLayout as layout, SuroyPrimaryButton, SuroyType as typography } from '@/constants/theme';
 import type { Destination } from '@/data/destinations';
 import { useDestinationCatalog } from '@/hooks/use-destination-catalog';
-import { useTrips } from '@/hooks/use-trips';
+import { useTrips } from '@/hooks/trip-context';
 
 const defaultCategories = ['Adventure', 'Nature', 'Culture', 'Resorts', 'Food & Stay'];
 const gap = 12;

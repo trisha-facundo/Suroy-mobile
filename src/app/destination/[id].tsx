@@ -21,7 +21,7 @@ import { formatTripDate, type Trip } from '@/data/trips';
 import { useAuth } from '@/hooks/use-auth';
 import { useDestinationCatalog } from '@/hooks/use-destination-catalog';
 import { useFavorites } from '@/hooks/use-favorites';
-import { useTrips } from '@/hooks/use-trips';
+import { useTrips } from '@/hooks/trip-context';
 
 const tabs = ['Description', 'Information', 'Transportation'] as const;
 type DestinationTab = (typeof tabs)[number];
@@ -188,6 +188,7 @@ function DetailRow({ label, value }: { label: string; value: string }) {
 function DestinationActionButtons({ destination }: { destination: Destination }) {
   const { session, requireSession } = useAuth();
   const { trips, loading, addDestination } = useTrips();
+  const activeTrips = trips.filter(({ completedAt }) => !completedAt);
   const [pickingTrip, setPickingTrip] = useState(false);
   const [savingTripId, setSavingTripId] = useState<string>();
   const [saveError, setSaveError] = useState('');
@@ -239,7 +240,7 @@ function DestinationActionButtons({ destination }: { destination: Destination })
         disabled={!canDrive}
         accessibilityRole="button"
         accessibilityHint={canDrive ? undefined : 'Map coordinates are unavailable for this destination.'}
-        onPress={() => router.navigate({ pathname: '/map', params: { directionsTo: destination.id } })}
+        onPress={() => router.navigate({ pathname: '/map', params: { directionsTo: destination.id, tripId: '' } })}
         style={[styles.action, styles.outline, !canDrive && styles.disabled]}>
         <Text style={styles.outlineLabel}>Get directions</Text>
       </MotionPressable>
@@ -250,7 +251,7 @@ function DestinationActionButtons({ destination }: { destination: Destination })
             <Text style={typography.body}>{destination.name}</Text>
             {loading ? <ActivityIndicator accessibilityLabel="Loading trips" color={colors.orange} /> : (
               <ScrollView style={styles.tripChoices}>
-                {trips.map((trip) => {
+                {activeTrips.map((trip) => {
                   const added = trip.destinationIds.includes(destination.id);
                   const busy = savingTripId === trip.id;
                   const disabled = added || savingTripId !== undefined;
@@ -263,7 +264,7 @@ function DestinationActionButtons({ destination }: { destination: Destination })
                     </MotionPressable>
                   );
                 })}
-                {!trips.length && <Text style={typography.body}>You don’t have any trips yet.</Text>}
+                {!activeTrips.length && <Text style={typography.body}>You don’t have any active trips yet.</Text>}
               </ScrollView>
             )}
             {saveError ? <Text accessibilityRole="alert" style={styles.body}>{saveError}</Text> : null}
