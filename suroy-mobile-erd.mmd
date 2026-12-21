@@ -1,0 +1,44 @@
+erDiagram
+    direction LR
+    USER ||--o{ FAVORITE : "saves"
+    DESTINATION ||--o{ FAVORITE : "appears in"
+    CATEGORY ||..o{ DESTINATION : "classifies"
+    USER ||..o{ TRIP : "plans"
+    TRIP ||--|{ TRIP_DESTINATION : "includes"
+    DESTINATION ||--o{ TRIP_DESTINATION : "appears in"
+
+    USER {
+        string id PK
+        string name
+        string email
+    }
+    CATEGORY {
+        string name PK "Normalized from destination category"
+    }
+    DESTINATION {
+        string id PK
+        string categoryName FK
+        string name
+        string location
+        text description
+        string imageRef
+        string activity "Optional"
+    }
+    FAVORITE {
+        string userId PK, FK
+        string destinationId PK, FK
+    }
+    TRIP {
+        string id PK
+        string userId FK
+        string name
+        date tripDate
+    }
+    TRIP_DESTINATION {
+        string tripId PK, FK
+        string destinationId PK, FK
+    }
+    BUDGET_INPUT {
+        decimal amount
+        int people
+    }

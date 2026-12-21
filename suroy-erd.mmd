@@ -1,0 +1,82 @@
+erDiagram
+    profiles ||..o{ trips : owns
+    profiles ||--o| budget_settings : sets
+    profiles ||--o{ favorites : saves
+    categories ||..o{ destinations : groups
+    destinations ||--o{ favorites : appears_in
+    destinations ||..o{ transport_options : has
+    trips ||--|{ trip_destinations : includes
+    destinations ||--o{ trip_destinations : appears_in
+
+    profiles {
+        uuid user_id PK, FK "Account ID from the auth provider"
+        text full_name
+    }
+
+    categories {
+        text id PK
+        text name UK
+    }
+
+    destinations {
+        text id PK "Existing destination slug"
+        text category_id FK
+        text name
+        text location
+        text description
+        text image_ref "Nullable"
+        text activity "Nullable"
+        decimal entrance_fee_php "Nullable"
+        text opening_hours "Nullable"
+        text facilities "Nullable"
+        text contact_info "Nullable"
+        decimal latitude "Nullable"
+        decimal longitude "Nullable"
+        boolean is_featured "Defaults to false"
+        integer popular_rank "Nullable"
+    }
+
+    transport_options {
+        uuid id PK
+        text destination_id FK
+        text mode
+        text boarding_location "Nullable"
+        decimal estimated_fare_php "Nullable"
+        integer estimated_minutes "Nullable"
+    }
+
+    favorites {
+        uuid user_id PK, FK
+        text destination_id PK, FK
+    }
+
+    trips {
+        uuid id PK
+        uuid user_id FK
+        text name
+        date travel_date
+    }
+
+    trip_destinations {
+        uuid trip_id PK, FK
+        text destination_id PK, FK
+        integer position
+    }
+
+    budget_settings {
+        uuid user_id PK, FK
+        decimal total_budget_php
+        integer traveler_count
+    }
+
+    %% Database constraints
+    %% Columns are required unless labeled nullable. Use decimal(11,2) for PHP amounts.
+    %% All PHP amounts are nonnegative. A missing fee or fare stays NULL.
+    %% traveler_count and position are at least 1. An estimated duration is positive when provided.
+    %% Latitude and longitude are both present or both absent, with bounds of +/-90 and +/-180.
+    %% If set, popular_rank is positive and unique. Allow at most one featured destination.
+    %% Enforce UNIQUE(trip_id, position). The composite PK also prevents repeated destinations.
+    %% Save a trip with one or more destinations in a single transaction.
+    %% The trip place count is the number of its trip_destinations rows.
+    %% Account email and credentials belong to the auth provider. Guests can browse the catalog.
+    %% Create profiles and categories first, then destinations and trips, then their dependent tables.
