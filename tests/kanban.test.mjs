@@ -72,7 +72,7 @@ test('#3 location is opt-in and denied permission prevents tracking', async () =
   assert.equal(watches, 0);
 });
 
-test('#4 #10 every mode includes its own fare, duration and boarding details', () => {
+function transportationCards() {
   const { mapDestinationCatalog } = screen('services/destination-catalog.ts');
   const [place] = mapDestinationCatalog([{ id: '20', name: 'Park', transportation: [
     { transportation_type: 'Bus', fare_min_php: '20', fare_max_php: '30', estimated_minutes: '25',
@@ -80,9 +80,17 @@ test('#4 #10 every mode includes its own fare, duration and boarding details', (
     { transportation_type: 'Shuttle', fare_min_php: 0, estimated_minutes: 10 },
   ] }]).destinations;
   const { TransportationDetails } = screen('app/destination/[id].tsx', {}, 'TransportationDetails');
-  const cards = nodes(TransportationDetails({ options: place.transportation }));
+  return nodes(TransportationDetails({ options: place.transportation }));
+}
+
+test('#10 all available transportation modes appear in destination details', () => {
+  const cards = transportationCards();
   assert.deepEqual(cards.filter(n => n.props.accessibilityRole === 'header').map(n => n.props.children),
     ['Bus', 'Shuttle']);
+});
+
+test('#4 each mode displays its own fare, duration and boarding details', () => {
+  const cards = transportationCards();
   assert.deepEqual(cards.filter(n => n.props.label).map(n => n.props.value),
     ['₱20–₱30', '25 min', 'Terminal', 'Gate 2', '₱0', '10 min']);
 });

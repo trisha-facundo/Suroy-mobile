@@ -1,0 +1,29 @@
+name: Run mobile issue tests
+description: Run the tests tagged with one issue number and fail if none pass.
+inputs:
+  issue:
+    description: Numeric issue identifier
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v5
+      with:
+        node-version: 26
+        cache: npm
+    - run: npm ci --ignore-scripts
+      shell: bash
+    - name: Run issue tests
+      shell: bash
+      env:
+        ISSUE: ${{ inputs.issue }}
+        TZ: Asia/Manila
+      run: |
+        [[ "$ISSUE" =~ ^[0-9]+$ ]]
+        report="$RUNNER_TEMP/issue-$ISSUE.tap"
+        node --test --test-reporter=tap --test-name-pattern="^#$ISSUE " tests/kanban.test.mjs | tee "$report"
+        if ! grep -Eq '^# pass [1-9][0-9]*$' "$report"; then
+          echo "::error::No passing tests for issue #$ISSUE"
+          exit 1
+        fi
+        grep '^ok ' "$report" >> "$GITHUB_STEP_SUMMARY"
