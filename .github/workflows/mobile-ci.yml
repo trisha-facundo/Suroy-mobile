@@ -26,34 +26,29 @@ jobs:
           cache: npm
       - run: npm ci
         id: install
-      - run: npm run lint
-      - run: npx tsc --noEmit
+      - name: Verify reporting for failed, empty, skipped and nested tests
+        run: bash scripts/test-mobile-runner.sh
+      - name: Lint mobile code
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-      - name: Run Kanban regressions and mobile tests in Philippine time
+        run: npm run lint
+      - name: Check TypeScript
+        run: npx tsc --noEmit
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+      - name: Run and report every test in Philippine time
         env:
           TZ: Asia/Manila
         shell: bash
-        run: |
-          node --test --test-reporter=spec "tests/*.test.mjs" | tee "$RUNNER_TEMP/mobile-tests.txt"
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-      - name: Report Kanban issue coverage
+        run: bash scripts/check-mobile-tests.sh
+      - name: Verify Expo dependency compatibility
+        run: npx expo install --check
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        shell: bash
-        run: |
-          {
-            echo '### Kanban regression results'
-            echo 'Screen and hook tests use simulated native services.'
-            echo '~~~text'
-            grep -E '^[^#]*#[0-9]+' "$RUNNER_TEMP/mobile-tests.txt"
-            echo '~~~'
-            echo 'Partial coverage for #6 and #8. Group estimates and stop ordering are tested. Actual expense tracking and location-based pricing remain unverified.'
-            echo 'Device checks still needed for GPS, switching tabs during navigation, and animation smoothness.'
-          } >> "$GITHUB_STEP_SUMMARY"
-      - run: npx expo install --check
+      - name: Bundle Android
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-      - name: Bundle Android and iOS
+        run: npx expo export --platform android --output-dir "$RUNNER_TEMP/android" --max-workers 2
+      - name: Bundle iOS
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: npx expo export --platform android --platform ios --max-workers 2
+        run: npx expo export --platform ios --output-dir "$RUNNER_TEMP/ios" --max-workers 2
 
   node22:
     runs-on: ubuntu-latest
@@ -67,7 +62,8 @@ jobs:
           node-version: '22.17.0'
           cache: npm
       - run: npm ci
-      - name: Run mobile tests across Pacific daylight saving transitions
+      - name: Run and report every test in Pacific time
+        shell: bash
         env:
           TZ: America/Los_Angeles
-        run: npm run test:node22
+        run: bash scripts/check-mobile-tests.sh --experimental-strip-types
