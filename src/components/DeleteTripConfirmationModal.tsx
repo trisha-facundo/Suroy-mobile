@@ -40,6 +40,10 @@ export function DeleteTripConfirmationModal({
     if (visible) setErrorMessage('');
   }
 
+  function requestClose() {
+    if (!deleting.current) onCancel();
+  }
+
   async function confirmDelete() {
     if (deleting.current) return;
     deleting.current = true;
@@ -59,10 +63,10 @@ export function DeleteTripConfirmationModal({
   const messageSize = Math.min(25, Math.max(19, width * 0.055));
 
   return (
-    <FadeModal visible={visible} transparent onRequestClose={onCancel}>
+    <FadeModal visible={visible} transparent onRequestClose={requestClose}>
       <View style={styles.overlay}>
         <Pressable accessibilityLabel="Close delete confirmation" style={StyleSheet.absoluteFill}
-          onPress={onCancel} disabled={isDeleting} />
+          onPress={requestClose} disabled={isDeleting} />
         <View style={[styles.modalFrame, { width: Math.min(width * 0.9, 500) }]}>
           <LinearGradient
             colors={['#FBDDB4', '#FAE7E2', '#FCE1C1']}
@@ -78,7 +82,7 @@ export function DeleteTripConfirmationModal({
 
             <View style={styles.actions}>
               <MotionPressable accessibilityRole="button" accessibilityLabel="cancel"
-                onPress={onCancel} disabled={isDeleting} style={styles.cancelButton}>
+                onPress={requestClose} disabled={isDeleting} style={styles.cancelButton}>
                 <Text style={styles.cancelText}>cancel</Text>
               </MotionPressable>
               <MotionPressable accessibilityRole="button" accessibilityLabel={destinationName ? 'Remove destination' : 'Delete trip'}

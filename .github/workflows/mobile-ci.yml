@@ -29,11 +29,26 @@ jobs:
       - run: npm run lint
       - run: npx tsc --noEmit
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-      - name: Run mobile tests in Philippine time
+      - name: Run Kanban regressions and mobile tests in Philippine time
         env:
           TZ: Asia/Manila
-        run: node --test "tests/*.test.mjs"
+        shell: bash
+        run: |
+          node --test --test-reporter=spec "tests/*.test.mjs" | tee "$RUNNER_TEMP/mobile-tests.txt"
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+      - name: Report Kanban issue coverage
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        shell: bash
+        run: |
+          {
+            echo '### Kanban regression results'
+            echo 'Screen and hook tests use simulated native services.'
+            echo '~~~text'
+            grep -E '^[^#]*#[0-9]+' "$RUNNER_TEMP/mobile-tests.txt"
+            echo '~~~'
+            echo 'Partial coverage for #6 and #8. Group estimates and stop ordering are tested. Actual expense tracking and location-based pricing remain unverified.'
+            echo 'Device checks still needed for GPS, switching tabs during navigation, and animation smoothness.'
+          } >> "$GITHUB_STEP_SUMMARY"
       - run: npx expo install --check
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
       - name: Bundle Android and iOS
