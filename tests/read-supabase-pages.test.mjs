@@ -3,6 +3,26 @@ import { test } from 'node:test';
 
 import { readSupabasePages } from '../src/services/read-supabase-pages.ts';
 
+test('stops a cursor cycle before requesting the same page twice', async () => {
+  const ids = ['10', '20', '10'];
+  await assert.rejects(readSupabasePages(new AbortController().signal, async () => {
+    const id = ids.shift();
+    return { data: id ? [{ id }] : [], error: null };
+  }), /did not advance/);
+});
+
+test('a cancelled request never starts a database read', async () => {
+  await assert.rejects(readSupabasePages(AbortSignal.abort(), () => {
+    assert.fail('unexpected database read');
+  }), /cancelled/);
+});
+
+test('missing data cannot be mistaken for an empty catalog', async () => {
+  await assert.rejects(readSupabasePages(new AbortController().signal, async () => ({
+    data: null, error: null,
+  })), /unavailable/);
+});
+
 test('reads through short pages with exact bigint cursors', async () => {
   const ids = ['9007199254740992', '9007199254740993', '9007199254740994'];
   const cursors = [];

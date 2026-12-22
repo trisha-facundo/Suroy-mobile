@@ -7,6 +7,7 @@ export async function readSupabasePages<T extends { id: string }>(
   readPage: (limit: number, after?: string) => PromiseLike<Page<T>>,
 ): Promise<T[]> {
   const rows: T[] = [];
+  const cursors = new Set<string>();
   let after: string | undefined;
 
   while (!signal.aborted) {
@@ -18,7 +19,8 @@ export async function readSupabasePages<T extends { id: string }>(
     if (data.length === 0) return rows;
 
     const lastId = data[data.length - 1].id;
-    if (!lastId || lastId === after) throw new Error('Supabase pagination did not advance.');
+    if (!lastId || cursors.has(lastId)) throw new Error('Supabase pagination did not advance.');
+    cursors.add(lastId);
     rows.push(...data);
     after = lastId;
   }
