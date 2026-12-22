@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: mobile-ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   checks:
     runs-on: ubuntu-latest
@@ -21,6 +25,28 @@ jobs:
           node-version: 26
           cache: npm
       - run: npm ci
+        id: install
       - run: npm run lint
       - run: npx tsc --noEmit
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
       - run: node --test "tests/*.test.mjs"
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+      - run: npx expo install --check
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+      - name: Bundle Android and iOS
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npx expo export --platform android --platform ios --max-workers 2
+
+  node22:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22.17.0'
+          cache: npm
+      - run: npm ci
+      - run: npm run test:node22
