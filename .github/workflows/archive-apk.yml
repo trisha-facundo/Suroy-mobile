@@ -39,10 +39,12 @@ jobs:
           fi
 
           curl -fLsS --retry 3 --proto '=https' "$url" -o Suroy.apk
-          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
-          "$tools/apksigner" verify --print-certs Suroy.apk > cert.txt
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          if [[ ! -x "$tools/apksigner" ]]; then sdkmanager "build-tools;36.0.0"; fi
+          "$tools/apksigner" verify --print-certs Suroy.apk | tee cert.txt
           grep -Fxq 'Signer #1 certificate SHA-256 digest: 8902a97f13d65fd0beb068a8319a92aaa9628fc4e6720509b2dba995cb5a4068' cert.txt
           "$tools/aapt2" dump badging Suroy.apk > package.txt
+          head -1 package.txt
           grep -Fq "package: name='com.suroy.mobile' versionCode='$version' " package.txt
           sha256sum Suroy.apk > SHA256SUMS
           gh release create "$tag" Suroy.apk SHA256SUMS --target "$GITHUB_SHA" --latest \
