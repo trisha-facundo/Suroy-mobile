@@ -1,0 +1,50 @@
+name: Archive Suroy APK
+
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/archive-apk.yml]
+  schedule:
+    - cron: '23 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: suroy-apk-archive
+  cancel-in-progress: false
+
+jobs:
+  archive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Archive a new signed Android preview
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          manifest=$(curl -fsS --retry 3 'https://hoygoyydmawchkohwfdg.supabase.co/functions/v1/suroy-apk?manifest')
+          version=$(jq -er '.version_code' <<< "$manifest")
+          url=$(jq -er '.apk_url' <<< "$manifest")
+          [[ "$version" =~ ^[1-9][0-9]*$ ]]
+          [[ "$url" =~ ^https://expo\.dev/artifacts/eas/[a-zA-Z0-9_-]+\.apk$ ]]
+          tag="apk-$version"
+          if gh release view "$tag" --json assets --jq '.assets[].name' | grep -Fxq Suroy.apk; then
+            echo "Already archived build $version"
+            exit 0
+          fi
+
+          curl -fLsS --retry 3 --proto '=https' "$url" -o Suroy.apk
+          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          "$tools/apksigner" verify --print-certs Suroy.apk > cert.txt
+          grep -Fxq 'Signer #1 certificate SHA-256 digest: 8902a97f13d65fd0beb068a8319a92aaa9628fc4e6720509b2dba995cb5a4068' cert.txt
+          "$tools/aapt2" dump badging Suroy.apk > package.txt
+          grep -Fq "package: name='com.suroy.mobile' versionCode='$version' " package.txt
+          sha256sum Suroy.apk > SHA256SUMS
+          gh release create "$tag" Suroy.apk SHA256SUMS --target "$GITHUB_SHA" --latest \
+            --title "Suroy Android – Build $version" \
+            --notes "Signed Android preview from Expo. The tag tracks the archive workflow, not the app source revision."
